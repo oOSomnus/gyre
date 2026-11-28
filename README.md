@@ -2,15 +2,7 @@
 
 # Gyre
 
-A tiled, keyboard-first desktop UI for the [omp](https://github.com/can1357/oh-my-pi) coding agent.
-
-- **Agent:** omp, unmodified. All of its tools, slash commands, skills, MCP servers, sessions and model providers are available.
-- **UI:** five themes, auto-tiling and floating panes, keyboard mode and jump marks, palettes, an event graph, a task manager, Agent Studio, MCP and model-role settings, a phone layout and remote access. See [docs/ux-spec.md](docs/ux-spec.md).
-- **Git pane:** omp's `/git` is TUI-only, so Gyre has its own `/git [revision]`: changed files, a split diff, stage, unstage or discard per file or hunk, commit or amend, and a commit message from omp's commit model. `/git HEAD~2` shows one commit.
-- **Files and hooks:** the file pane edits and saves files (Ctrl+S, with a diff when the file changed on disk), and Hook Studio writes omp hooks from templates or a guided form.
-- **Review, jobs, notifications, browser:** a Review pane (`/review`, Alt+R) shows what each agent turn changed, reverts files or hunks and sends line comments to the agent; a Background jobs pane lists and kills the agent's async jobs; the bell (Alt+N) collects finished runs, questions and errors; a Browser pane shows the app being built, proxied for remote browsers.
-- **Plan mode:** omp's plan mode is TUI-only, so Gyre adds it over RPC with a small omp extension: plan, review (in [Plannotator](https://github.com/backnotprop/plannotator) when installed), refine, approve. Shell commands are not sandboxed while planning.
-- **Upstream:** Gyre drives omp over its versioned RPC protocol and never forks it. See [Tracking omp upstream](docs/architecture.md#tracking-omp-upstream).
+Gyre is a tiled, keyboard-first interface for the omp coding agent. Run it in a browser or as a Linux desktop app. Open chats, terminals, diffs and local previews side by side, then switch between them with the keyboard. See the [interface guide](docs/ux-spec.md) and [omp project](https://github.com/can1357/oh-my-pi).
 
 ## Install
 
@@ -18,134 +10,171 @@ A tiled, keyboard-first desktop UI for the [omp](https://github.com/can1357/oh-m
 curl -fsSL https://raw.githubusercontent.com/oOSomnus/gyre/main/install.sh | bash
 ```
 
-The installer asks a few questions:
-
-1. **Which version:** **Web** (a local server you open in a browser; Linux and macOS, x64 and arm64) or the **Desktop app** (Linux x64: `.deb` with apt, or an AppImage without sudo).
-2. **omp:** if missing, it installs the omp version this release is tested with, using Bun (and installs Bun if needed).
-3. **Plannotator (optional):** the plan-review plugin.
-4. **Model provider:** it checks that omp has one and, if not, tells you how to add it (see [below](#model-provider)).
-
-Downloads come from the latest [GitHub release](https://github.com/oOSomnus/gyre/releases) and are checked against its `SHA256SUMS`.
-
-Then run `gyre`. For the web version it starts the server and fills the terminal with a status console: the URL to open and the server's status on a coloured bar, its log underneath (PgUp/PgDn scroll, `o` opens the browser, `u` shows the whole URL, `c` copies it, `q` or Ctrl-C stops the server). It never opens a browser on its own; `gyre --open` does. When the output or the error stream is piped, when it runs as a background job (`gyre &`), or with `--plain`, it prints plain log lines instead. For the desktop app it opens the window; the app menu works too.
-
-**Options.** Pass flags after `bash -s --`, e.g. `curl -fsSL …/install.sh | bash -s -- --web --with-plannotator --yes`:
-
-| Flag | Effect |
+| Edition | Supported platforms |
 |---|---|
-| `--web`, `--desktop` | What to install (default: ask) |
-| `--deb`, `--appimage` | How to install the desktop app (default: ask; AppImage without a terminal) |
-| `--install-omp`, `--no-omp` | Install omp if missing without asking, or skip the omp step |
-| `--with-plannotator`, `--no-plannotator` | Install Plannotator without asking, or skip it |
-| `--version vX.Y.Z` | A specific release instead of the latest |
-| `--yes` | Accept the recommended answer for every question (never prompts for sudo) |
-| `--uninstall` | Remove what the installer added; keeps your data in `~/.gyre` |
+| Web | Linux and macOS, x64 and arm64 |
+| Desktop | Linux x64, as a `.deb` installed through apt or an AppImage installed without sudo |
 
-The `gyre` command and the AppImage go to `~/.local/bin`, and the web version to `~/.local/share/gyre` (override with `GYRE_BIN_DIR`, `GYRE_INSTALL_DIR`). Gyre's data (projects, workspaces) lives in `~/.gyre`.
+The installer checks release assets against the published checksums. It offers to install omp and Bun if needed, offers the optional Plannotator plan-review plugin, and checks whether omp has a model available. If assets are unavailable for your platform, you can [run from source](#run-from-source). See [GitHub releases](https://github.com/oOSomnus/gyre/releases).
 
-### Updating
+Pass installer flags after `bash -s --`.
 
 ```bash
-gyre update                    # the latest release
-gyre update --version v0.2.0   # a specific release
+curl -fsSL https://raw.githubusercontent.com/oOSomnus/gyre/main/install.sh |
+  bash -s -- --web --with-plannotator --yes
 ```
 
-`gyre update` downloads the current installer and reinstalls Gyre the way you installed it: the web version or the desktop app (`.deb` or AppImage), in the same folders. It stops if you already have the latest release. If omp doesn't match the version the new release is tested with, it offers to update omp. It doesn't ask about Plannotator again. Restart Gyre afterwards if it was running. Installs made before `gyre update` existed don't have it yet; re-run the install command above once to get it.
+| Flags | Effect |
+|---|---|
+| `--web`, `--desktop` | Choose an edition. Web is the default. |
+| `--deb`, `--appimage` | Choose a desktop package. The unattended default is AppImage. |
+| `--install-omp`, `--no-omp` | Install omp if missing, or skip installation. |
+| `--with-plannotator`, `--no-plannotator` | Install or skip Plannotator. |
+| `--version vX.Y.Z` | Select a release. The default is the latest release. |
+| `--yes`, `-y` | Accept the default answers. An explicit `--deb` still requires cached or passwordless sudo. |
+| `--uninstall` | Remove Gyre's launcher, web files and AppImage. For the system package, also run `sudo apt remove gyre`. |
 
-### Installing omp manually
+The launcher and AppImage go in `~/.local/bin` (`GYRE_BIN_DIR`). Add that directory to `PATH` if your shell cannot find `gyre`. The web files go in `~/.local/share/gyre` (`GYRE_INSTALL_DIR`). Project and workspace data live in `~/.gyre` by default and survive updates and uninstall. AppImage startup requires WebKitGTK 4.1 and may require FUSE 2.
 
-Gyre needs [omp](https://github.com/can1357/oh-my-pi): `omp` on `PATH`, or `OMP_PATH` set to it.
+### Start Gyre
+
+Run `gyre`. For the web edition, open the URL shown in the terminal or use `gyre --open`. In the interactive console, press `o` to open the browser, `u` to reveal the full URL, `c` to copy it, PgUp/PgDn to scroll, and `q` or Ctrl+C to stop the server. Use `gyre --plain` for line-by-line logs. Pipes, redirected streams and background jobs also use plain logs, which include the access token.
+
+For the desktop edition, run `gyre` or open Gyre from the app menu. The launcher writes output to `~/.gyre/desktop.log`.
+
+### Update Gyre
 
 ```bash
-curl -fsSL https://bun.sh/install | bash          # Bun, if you don't have it
-bun install -g @oh-my-pi/pi-coding-agent           # omp (pin a version with @x.y.z)
+gyre update
+gyre update --version vX.Y.Z
+```
+
+Use either command to update the installed edition in place. Replace `vX.Y.Z` with a published tag to select a specific release. The installer may offer to match omp to the release's tested version. If omp is missing, install it separately. Restart Gyre after the update. If your launcher predates the `update` command, rerun the installer.
+
+### Configure omp
+
+Gyre needs an `omp` executable and at least one usable model to start chats. Use the omp version listed in the release's `gyre-manifest.json` when installing it yourself. If you keep omp in a custom location, set `OMP_PATH` to the executable.
+
+```bash
+curl -fsSL https://bun.sh/install | bash  # If you need Bun
+bun install -g @oh-my-pi/pi-coding-agent  # Append @<version> to match a Gyre release
 omp --version
 ```
 
-### Installing Plannotator manually (optional)
+Run `omp login` or configure a provider in omp, then click **Re-check** in Gyre. See [omp's provider setup](https://omp.sh/docs/providers).
 
-Plannotator adds a review page for plans (annotate, comment, approve). Gyre shows it in the Plan pane when installed and its own review card otherwise.
+To add Plannotator later, install its omp plugin and restart your open chats from **Task Manager**. See the [plan review workflow](docs/ux-spec.md#plan-mode).
 
 ```bash
 omp plugin install @plannotator/pi-extension
 ```
 
-Restart open chats afterwards (Task Manager → Restart).
+## Open a project
 
-### Model provider
+A project points to a folder on the machine running Gyre. Choose **Add project** on the welcome screen, from the top bar or palette, or in **Settings → Projects**. Browse to a folder or paste its path. Chats and terminals start in the project folder.
 
-omp needs at least one model provider before Gyre can start chats. Set it up in omp, for example with `omp login`; [omp's README](https://github.com/can1357/oh-my-pi#readme) covers API keys and local models. Until then Gyre shows a reminder; press **Re-check** when done.
-
-## Projects
-
-A project is a folder on the machine running Gyre; its chats, terminals and file viewer run inside it. **Add project** (top bar, palette or Settings → Projects) opens a folder browser where you can click through folders, filter by typing or paste a path. **Settings → Projects** lets you rename a project, start a chat in it or remove it. Removing a project stops its chats and terminals and closes its panes; files on disk are not touched.
+Use **Settings → Projects** to rename a project, start a chat, or remove it. Removing a project closes its panes and stops its chats and terminals. The folder and its files stay on disk.
 
 ## Remote access
 
+The web edition binds to `127.0.0.1:7341` by default. To use it over SSH, leave the server on loopback and forward the port from the client.
+
 ```bash
-GYRE_HOST=0.0.0.0 GYRE_ALLOWED_HOSTS=my-laptop.tailnet.ts.net GYRE_TOKEN='replace-with-a-long-secret' gyre
+ssh -L 7341:127.0.0.1:7341 user@gyre-host
 ```
 
-Open `http://my-laptop.tailnet.ts.net:7341/#token=<secret>` once on the other device; a 30-day cookie remembers it. SSH port forwarding needs none of these settings.
+Open `http://127.0.0.1:7341` on the client. To connect directly over a private network such as a tailnet, start Gyre with the client-facing hostname on the allowlist and set a long secret token. Access to Gyre includes access to a shell running as the gateway user.
 
-The browser pane shows a dev server on this machine (`localhost:5173`) to a remote browser through a preview proxy on a separate, randomly chosen port of the same host, so that host's other ports must be reachable too (a tailnet is fine; a single forwarded port is not).
+```bash
+GYRE_HOST=0.0.0.0 GYRE_ALLOWED_HOSTS=my-laptop.tailnet.ts.net \
+  GYRE_TOKEN='replace-with-a-long-secret' gyre
+```
+
+Open `http://my-laptop.tailnet.ts.net:7341` and enter the token, or append `#token=<secret>` to the URL. A 30-day cookie remembers the login while the server uses the same token.
+
+The Browser pane can show a dev server on the Gyre host, such as `http://localhost:5173`. When you access Gyre by its remote hostname, the browser reaches the preview through a separate, dynamically assigned port on that host. Forwarding only the gateway port leaves that preview port unreachable. When you access Gyre at the client's loopback address through SSH, forward each dev-server port you want to open in the Browser pane as well.
 
 ## Development
 
-Requirements: omp with a model provider, Bun ≥ 1.4.4 (this repo pins 1.4.5), and for the desktop app Rust plus Tauri's Linux dependencies (webkit2gtk-4.1).
+Use the Bun version in [package.json](package.json). Install Git for the Git and Review panes and for the tests that exercise them. Use the omp version pinned in the [gateway package](packages/gateway/package.json) for development and contract tests.
 
 ### Run from source
 
 ```bash
 bun install
 bun run --cwd packages/web build
-bun packages/gateway/src/main.ts      # status console with the URL; --open also opens it, --plain for plain logs
+bun packages/gateway/src/main.ts
 ```
 
-UI with hot reload:
+For UI hot reload, run these in two terminals and open `http://127.0.0.1:5173`.
 
 ```bash
 GYRE_TOKEN=dev bun packages/gateway/src/main.ts
-VITE_GYRE_TOKEN=dev bun run --cwd packages/web dev   # http://127.0.0.1:5173
+VITE_GYRE_TOKEN=dev bun run --cwd packages/web dev
 ```
 
-Desktop app:
+### Build the desktop app
+
+Install Rust and the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux). The release workflow lists the packages used for the Linux build. See [.github/workflows/release.yml](.github/workflows/release.yml).
 
 ```bash
 bun install --cwd apps/desktop
-bun scripts/build-desktop.ts --bundles deb    # → apps/desktop/src-tauri/target/release/bundle/deb/
-bun scripts/build-desktop.ts --sidecar-only && (cd apps/desktop && ./node_modules/.bin/tauri dev)   # development
+bun scripts/build-desktop.ts --bundles deb
 ```
 
-### Tests
+The `.deb` lands in `apps/desktop/src-tauri/target/release/bundle/deb/`. To run the desktop app in development, build the sidecar, then start Tauri.
 
 ```bash
-bun run test     # web, omp extension and gateway tests (gateway contract tests use the real omp)
-# UI end-to-end in Chromium (no model calls), against a running gateway:
-GYRE_TOKEN=e2e GYRE_OMP_ARGS=--no-session GYRE_PORT=7399 GYRE_DATA_DIR=$(mktemp -d) \
-  bun packages/gateway/src/main.ts &
-bun packages/e2e/run.ts
+bun scripts/build-desktop.ts --sidecar-only
+bun run --cwd apps/desktop dev
 ```
 
-### Releases
+### Run checks
 
 ```bash
-bun scripts/build-release.ts --target linux-x64      # web tarball, manifest and checksums in dist/release
-GYRE_RELEASE_BASE=file://$PWD/dist/release bash install.sh --web --no-omp --yes   # try the installer locally
-git tag v0.2.0 && git push origin v0.2.0             # CI builds everything and publishes the release
+bun run typecheck
+bun run test
 ```
 
-To upgrade omp, see [the upgrade procedure](docs/architecture.md#upgrade-procedure).
+The test command covers the web UI, omp extension, gateway and installer. The gateway contract tests use `omp` on `PATH` or `OMP_PATH`. They skip if omp is unavailable and need a configured model to start RPC mode. For credentials-free setup, use the placeholder model from the [CI workflow](.github/workflows/ci.yml).
 
-## Docs
+For the browser smoke test, build the web UI as above and install Chromium through Playwright. You can also set `CHROMIUM_PATH` to an existing Chromium executable.
 
-- [docs/ux-spec.md](docs/ux-spec.md): screens, keyboard map, and which omp command or event drives each element.
-- [docs/architecture.md](docs/architecture.md): gateway, wire protocol, state, desktop shell, releases, and how Gyre tracks omp upstream.
+```bash
+bun packages/e2e/node_modules/playwright-core/cli.js install chromium
+```
 
-## Licensing
+Run the gateway in one terminal and the smoke test in another. Stop the gateway when the test finishes.
 
-Gyre is released under the [MIT License](LICENSE).
+```bash
+GYRE_TOKEN=e2e GYRE_OMP_ARGS=--no-session GYRE_PORT=7399 GYRE_DATA_DIR="$(mktemp -d)" \
+  bun packages/gateway/src/main.ts
+```
 
-- omp is MIT licensed and runs as a separate, unmodified program.
-- Fonts: Space Grotesk and JetBrains Mono (SIL Open Font License), bundled through `@fontsource`.
-- Plannotator is optional; when installed, Gyre embeds its review page.
+```bash
+E2E_OUT="$(mktemp -d)" bun packages/e2e/run.ts
+```
+
+The smoke test uses real omp and makes model calls only with `E2E_LIVE=1`.
+
+### Build a release
+
+Build a web archive for your platform, then try the installer with local assets and temporary install directories. The build replaces the contents of `dist/release/`. Replace `linux-x64` with `linux-arm64`, `darwin-x64` or `darwin-arm64` as needed.
+
+```bash
+bun scripts/build-release.ts --target linux-x64
+GYRE_RELEASE_BASE="file://$PWD/dist/release" \
+  GYRE_INSTALL_DIR="$(mktemp -d)" GYRE_BIN_DIR="$(mktemp -d)" \
+  bash install.sh --web --no-omp --no-plannotator --yes
+```
+
+Pushing a `v*` tag triggers the [release workflow](.github/workflows/release.yml), which builds the web and desktop packages and publishes them to GitHub. To change the omp version, follow the [omp upgrade procedure](docs/architecture.md#upgrade-procedure).
+
+## Reference
+
+- [Interface guide](docs/ux-spec.md) covers panes, plan review and keyboard shortcuts.
+- [Architecture](docs/architecture.md) covers the gateway, protocol, persistence, desktop shell and omp compatibility.
+
+## License
+
+Gyre and omp each use the MIT License. The bundled Space Grotesk and JetBrains Mono fonts use the SIL Open Font License. See the [Gyre license](LICENSE) and [omp license](https://github.com/can1357/oh-my-pi/blob/main/LICENSE).

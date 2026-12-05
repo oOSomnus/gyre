@@ -565,20 +565,18 @@ describe("plannotator", () => {
 		await h.commands.get("plan")?.("", h.ctx);
 		h.writePlan("x-plan.md", "p");
 		await h.submit("local://x-plan.md");
-		await Bun.sleep(5);
 		h.bus("plannotator:review-result", { reviewId: "other", approved: true });
-		await Bun.sleep(5);
 		expect(h.lastState().phase).toBe("reviewing");
 		h.bus("plannotator:review-result", { reviewId: "rv1", approved: false, feedback: "more tests" });
-		await Bun.sleep(5);
 		expect(h.lastState().phase).toBe("planning");
 		expect(h.userMessages.at(-1)).toContain("more tests");
 		await h.submit("local://x-plan.md");
-		await Bun.sleep(5);
 		h.bus("plannotator:review-result", { reviewId: "rv1", approved: true });
 		h.bus("plannotator:review-result", { reviewId: "rv1", approved: true });
-		await Bun.sleep(10);
-		expect(h.userMessages.filter(m => m.startsWith("Plan approved."))).toHaveLength(1);
+		const approvalMessages = () => h.userMessages.filter(message => message.startsWith("Plan approved."));
+		const deadline = performance.now() + 1000;
+		while (approvalMessages().length === 0 && performance.now() < deadline) await Bun.sleep(1);
+		expect(approvalMessages()).toHaveLength(1);
 	});
 
 	test("a review closed without a decision falls back to the Gyre card", async () => {

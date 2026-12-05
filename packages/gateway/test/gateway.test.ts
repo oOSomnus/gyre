@@ -429,6 +429,23 @@ describe("Gateway: settings, plan prefs, remote access and terminals", () => {
 		expect(refused.status).toBe(403);
 	});
 
+	test("feature switches: booleans only, merged, mirrored to the file omp reads", async () => {
+		expect(await (await fetch(`${gateway.url}/api/features`, { headers: authed })).json()).toEqual({ openui: false });
+		const bad = await fetch(`${gateway.url}/api/features`, { method: "PUT", headers: authed, body: JSON.stringify({ openui: "yes" }) });
+		expect(bad.status).toBe(400);
+		const on = await fetch(`${gateway.url}/api/features`, { method: "PUT", headers: authed, body: JSON.stringify({ openui: true, unknown: true }) });
+		expect(await on.json()).toEqual({ openui: true });
+		expect(await (await fetch(`${gateway.url}/api/features`, { headers: authed })).json()).toEqual({ openui: true });
+		const created = await (await fetch(`${gateway.url}/api/projects`, { method: "POST", headers: authed, body: JSON.stringify({ path: project }) })).json();
+		const chat = await gateway.chats.open({ projectId: created.id, cwd: project, chatId: "features-chat" });
+		const env = await chat.process.call<{ features: string }>({ type: "get_env" });
+		expect(JSON.parse(readFileSync(env.features, "utf8"))).toEqual({ openui: true });
+		await fetch(`${gateway.url}/api/features`, { method: "PUT", headers: authed, body: JSON.stringify({ openui: false }) });
+		// The same file, rewritten in place: a running omp sees the change on its next turn.
+		expect(JSON.parse(readFileSync(env.features, "utf8"))).toEqual({ openui: false });
+		await gateway.chats.close("features-chat");
+	});
+
 	test("plan prefs are sanitized and reach the chat's omp process", async () => {
 		const bad = await (
 			await fetch(`${gateway.url}/api/chats/c9/plan-prefs`, { method: "PUT", headers: authed, body: JSON.stringify({ role: "../x", context: "weird" }) })

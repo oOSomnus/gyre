@@ -19,12 +19,14 @@
  *
  * The same extension also publishes the agent's background jobs (`jobs.ts`,
  * `gyre.jobs`) and per-turn work-tree snapshots for the Review pane
- * (`turns.ts`, `gyre.turns`).
+ * (`turns.ts`, `gyre.turns`), and adds the OpenUI Lang reference to the
+ * system prompt when the user turns on visualizations (`openui.ts`).
  */
 import { readFileSync } from "node:fs";
 import type { PlanPrefs, PlanState } from "@gyre/protocol";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { registerJobs } from "./jobs";
+import { registerOpenUI } from "./openui";
 import { registerTurns } from "./turns";
 import { planApprovedPrompt, planDecisionReminder, planFeedbackPrompt, planModeContext } from "./prompts";
 
@@ -256,6 +258,7 @@ async function readLocalPlan(sessionFile: string | undefined, planFilePath: stri
 export default function gyrePlanMode(pi: ExtensionAPI): void {
 	registerJobs(pi);
 	registerTurns(pi);
+	registerOpenUI(pi);
 	let rt = initial();
 	const z = pi.zod;
 

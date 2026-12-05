@@ -76,6 +76,7 @@ for await (const chunk of Bun.stdin.stream()) {
 			case "get_env":
 				respond(cmd.id, "get_env", {
 					planPrefs: process.env.GYRE_PLAN_PREFS,
+					features: process.env.GYRE_FEATURES,
 					browser: process.env.PLANNOTATOR_BROWSER,
 					inbox: process.env.PLANNOTATOR_INBOX_TOOL,
 					argv: process.argv.slice(2),

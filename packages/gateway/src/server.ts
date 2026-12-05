@@ -1,10 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import {
 	type ClientMessage,
 	GATEWAY_VERSION,
 	type HealthInfo,
 	type OmpStatus,
+	normalizeFeatures,
+	type GyreFeatures,
 	type PlanPrefs,
 	type Project,
 	type ProjectUsage,
@@ -148,6 +150,21 @@ export async function startGateway(config: GatewayConfig): Promise<Gateway> {
 	const planPrefsDir = join(config.dataDir, "plan-prefs");
 	mkdirSync(planPrefsDir, { recursive: true });
 	const planPrefsPath = (chatId: string) => join(planPrefsDir, `${new Bun.CryptoHasher("sha256").update(chatId).digest("hex")}.json`);
+	// Feature switches; the omp extension re-reads this file every turn, so changes apply without a restart.
+	const featuresPath = join(config.dataDir, "features.json");
+	const readFeatures = (): GyreFeatures => {
+		try {
+			return normalizeFeatures(JSON.parse(readFileSync(featuresPath, "utf8")));
+		} catch {
+			return normalizeFeatures(undefined);
+		}
+	};
+	const writeFeatures = (features: GyreFeatures) => {
+		// Write then rename, so a reading omp never sees a half-written file.
+		const tmp = `${featuresPath}.${process.pid}.tmp`;
+		writeFileSync(tmp, JSON.stringify(features));
+		renameSync(tmp, featuresPath);
+	};
 	const chats = new ChatManager({
 		ompPath: config.ompPath,
 		ompArgs: config.ompArgs,
@@ -157,6 +174,7 @@ export async function startGateway(config: GatewayConfig): Promise<Gateway> {
 		log,
 		envFor: chatId => ({
 			GYRE_PLAN_PREFS: planPrefsPath(chatId),
+			GYRE_FEATURES: featuresPath,
 			// The extension reads role selectors (model + effort) through the same omp.
 			GYRE_OMP_PATH: config.ompPath,
 			// Plannotator's review page is embedded in a Gyre pane, not opened in a browser.
@@ -288,6 +306,19 @@ export async function startGateway(config: GatewayConfig): Promise<Gateway> {
 				const body = await req.json();
 				store.setKv("settings", body);
 				return json(body);
+			}
+
+			if (path === "/api/features" && method === "GET") return json(readFeatures());
+			if (path === "/api/features" && method === "PUT") {
+				const body: unknown = await req.json().catch(() => null);
+				if (!body || typeof body !== "object" || Object.values(body).some(v => typeof v !== "boolean")) return fail("features must be an object of booleans");
+				return json(
+					await writeConfig(async () => {
+						const next = normalizeFeatures({ ...readFeatures(), ...body });
+						writeFeatures(next);
+						return next;
+					}),
+				);
 			}
 
 			if (path === "/api/sessions" && method === "GET") {

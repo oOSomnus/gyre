@@ -11,7 +11,8 @@
     "test": "bun --cwd packages/web test && bun --cwd packages/omp-extension test && bun --cwd packages/gateway test && bun test ./scripts/install.test.ts",
     "icon": "bun packages/e2e/render-icon.ts",
     "typecheck": "bun run --cwd packages/gateway typecheck && bun run --cwd packages/omp-extension typecheck && bun run --cwd packages/web typecheck",
-    "bump-omp": "bun scripts/bump-omp.ts"
+    "bump-omp": "bun scripts/bump-omp.ts",
+    "openui-prompt": "bun packages/web/scripts/gen-openui-prompt.ts"
   },
   "packageManager": "bun@1.4.5"
 }

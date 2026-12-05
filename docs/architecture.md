@@ -38,10 +38,20 @@ The gateway uses Bun's native PTY. A terminal is keyed by project and pane ID an
 
 ## State and storage
 
-- The gateway stores projects, workspaces and UI key/value records in `gyre.db` under `GYRE_DATA_DIR` (default `~/.gyre`). Per-chat plan preferences live in that directory's `plan-prefs/`. omp owns chat sessions. The web client keeps the theme, active workspace and notification history in browser storage. See [db.ts](../packages/gateway/src/db.ts), [app store](../packages/web/src/store/app.ts) and [notifications store](../packages/web/src/store/notifications.ts).
+- The gateway stores projects, workspaces and UI key/value records in `gyre.db` under `GYRE_DATA_DIR` (default `~/.gyre`). Per-chat plan preferences live in that directory's `plan-prefs/`, and feature switches in `features.json`. omp owns chat sessions. The web client keeps the theme, active workspace and notification history in browser storage. See [db.ts](../packages/gateway/src/db.ts), [app store](../packages/web/src/store/app.ts) and [notifications store](../packages/web/src/store/notifications.ts).
 - Workspaces save the split tree, pane specs, hidden and floating panes, and focus history. Saves compare workspace revisions and return `409` on conflict. The client reloads the workspace on conflict. Deleted IDs stay tombstoned, so a new workspace needs a new ID. See [db.ts](../packages/gateway/src/db.ts).
 - `GET /api/kv/ui.*` returns an `ETag`. A `PUT` with `If-Match` updates only that version and returns `412` on conflict. Agent Studio uses this to merge changes to different agent drafts and detect concurrent edits to the same draft. See [agent-drafts.ts](../packages/web/src/lib/agent-drafts.ts).
 - At startup, the gateway checks `omp --version` and lists models in the background. `ompStatus` is `checking`, `ok`, `missing`, `no-models` or `unknown`. Chat opens wait for an ongoing check and return `omp_setup` for `missing` or `no-models`. An `unknown` result lets the chat attempt startup. `POST /api/omp/recheck` reruns the checks. See [server.ts](../packages/gateway/src/server.ts).
+
+### Feature switches and OpenUI
+
+`GET`/`PUT /api/features` reads and writes Gyre-wide switches (`GyreFeatures` in [protocol](../packages/protocol/src/index.ts)). `PUT` accepts only boolean values, merges them into the saved set and writes `features.json` under `GYRE_DATA_DIR` by writing a temporary file and renaming it. Every chat's omp gets that path as `GYRE_FEATURES`.
+
+When `openui` is on, the omp extension's `before_agent_start` handler ([openui.ts](../packages/omp-extension/src/openui.ts)) appends OpenUI's component reference to the main agent's system prompt. It reads the file each turn, so a change applies from the next message. Subagents never get the reference.
+
+The reference is generated, not loaded at runtime. [openui-prompt.ts](../packages/web/src/lib/openui-prompt.ts) builds it from `@openuidev/react-ui`'s full library with Gyre's rules, and `bun run openui-prompt` writes it to [openui-prompt.generated.ts](../packages/omp-extension/src/openui-prompt.generated.ts), so omp never loads React. A test fails when the checked-in copy is stale; regenerate it after upgrading `@openuidev/*`.
+
+In the web client, [Markdown](../packages/web/src/chat/Markdown.tsx) sends `openui-lang` fences to the lazily loaded [OpenUIBlock](../packages/web/src/chat/OpenUIBlock.tsx), which renders with `@openuidev/react-lang`. OpenUI's theme variables are scoped to `.gy-openui`, and the transcript's Markdown element styles skip that subtree. Actions go through `sendOpenUIAction` in [actions.ts](../packages/web/src/store/actions.ts): `continue_conversation` becomes a prompt, `open_url` opens only `http(s)` links, and anything else is ignored. No tool provider is connected, so OpenUI `Query` and `Mutation` never run.
 
 ### omp settings and files
 
@@ -91,6 +101,7 @@ Discover commands through `get_available_commands` and `available_commands_updat
 |---|---|
 | RPC framing, state, model picker, command discovery and replies, dialogs, session listing | [Gateway contract tests](../packages/gateway/test/contract.test.ts) and [browser smoke test](../packages/e2e/run.ts) |
 | Tool result details and sub-agent event/history payloads | [Tool renderers](../packages/web/src/tools/registry.tsx), [sub-agent transcript tests](../packages/web/test/subagent-transcript.test.ts), [gateway tests](../packages/gateway/test/gateway.test.ts) |
+| `ask` form markup: `<booldeck>` yes/no cards, `<pre class="mermaid">` diagrams and `<img>` pictures | [Form module](../packages/web/src/lib/ask-form.ts), [form tests](../packages/web/test/ask-form.test.ts) and [gateway contract tests](../packages/gateway/test/contract.test.ts) |
 | omp config output, hook loading and Git commit-generator flags | [Gateway contract tests](../packages/gateway/test/contract.test.ts) |
 | Plan APIs and Plannotator's event bus | [Extension tests](../packages/omp-extension/test/extension.test.ts) and [gateway contract tests](../packages/gateway/test/contract.test.ts) |
 | Job snapshot payload and turn lifecycle | [Job tests](../packages/omp-extension/test/jobs.test.ts), [turn tests](../packages/omp-extension/test/turns.test.ts) and [gateway contract tests](../packages/gateway/test/contract.test.ts) |

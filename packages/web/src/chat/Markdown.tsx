@@ -1,5 +1,5 @@
 import { Check, Copy, Download } from "lucide-react";
-import { createContext, useContext, memo, useEffect, useRef, useState } from "react";
+import { Component, createContext, lazy, memo, type ReactNode, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
@@ -172,28 +172,37 @@ export const CodeBlock = memo(function CodeBlock({ code, lang }: { code: string;
 });
 
 let mermaidSeq = 0;
+
+/**
+ * Render a Mermaid diagram into `target` (strict security level, current theme).
+ * `done(ok, error)` reports the outcome; the returned function cancels a pending render.
+ */
+export function renderMermaid(target: HTMLElement, code: string, done?: (ok: boolean, error?: string) => void, theme = useApp.getState().theme): () => void {
+	let cancelled = false;
+	void import("mermaid").then(async ({ default: mermaid }) => {
+		mermaid.initialize({ startOnLoad: false, theme: THEMES[theme].scheme === "light" ? "default" : "dark", securityLevel: "strict" });
+		try {
+			const { svg } = await mermaid.render(`gy-mermaid-${++mermaidSeq}`, code);
+			if (cancelled) return;
+			target.innerHTML = svg;
+			done?.(true);
+		} catch (e) {
+			if (!cancelled) done?.(false, String(e));
+		}
+	});
+	return () => {
+		cancelled = true;
+	};
+}
+
 function MermaidBlock({ code }: { code: string }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const theme = useApp(s => s.theme);
 	const [error, setError] = useState<string | null>(null);
 	useEffect(() => {
-		let cancelled = false;
 		setError(null);
-		void import("mermaid").then(async ({ default: mermaid }) => {
-			mermaid.initialize({ startOnLoad: false, theme: THEMES[theme].scheme === "light" ? "default" : "dark", securityLevel: "strict" });
-			try {
-				const { svg } = await mermaid.render(`gy-mermaid-${++mermaidSeq}`, code);
-				if (!cancelled && ref.current) {
-					ref.current.innerHTML = svg;
-					setError(null);
-				}
-			} catch (e) {
-				if (!cancelled) setError(String(e));
-			}
-		});
-		return () => {
-			cancelled = true;
-		};
+		if (!ref.current) return;
+		return renderMermaid(ref.current, code, (ok, message) => setError(ok ? null : (message ?? "error")), theme);
 	}, [code, theme]);
 	return (
 		<div className="gy-code">
@@ -237,7 +246,29 @@ function FileLink({ text, chatId }: { text: string; chatId?: string }) {
 	);
 }
 
-const MarkdownChat = createContext<string | undefined>(undefined);
+/** OpenUI's renderer and styles load only when a reply contains a block. */
+const OpenUIBlock = lazy(() => import("./OpenUIBlock"));
+const OPENUI_LANGS = new Set(["openui-lang", "openui"]);
+
+class OpenUIBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+	state = { failed: false };
+
+	static getDerivedStateFromError() {
+		return { failed: true };
+	}
+
+	render() {
+		return this.state.failed ? this.props.fallback : this.props.children;
+	}
+}
+
+interface MarkdownContext {
+	chatId?: string;
+	streaming?: boolean;
+	/** The newest reply: its OpenUI blocks may send actions. */
+	interactive?: boolean;
+}
+const MarkdownChat = createContext<MarkdownContext>({});
 const markdownComponents: Components = {
 	a: ({ href, children }) => (
 		<a
@@ -256,7 +287,7 @@ const markdownComponents: Components = {
 		</a>
 	),
 	img: function MarkdownImage({ src, alt }) {
-		const chatId = useContext(MarkdownChat);
+		const { chatId } = useContext(MarkdownChat);
 		if (typeof src === "string") {
 			let local: boolean;
 			try {
@@ -275,19 +306,31 @@ const markdownComponents: Components = {
 	},
 	pre: ({ children }) => <>{children}</>,
 	code: function MarkdownCode({ className, children }) {
-		const chatId = useContext(MarkdownChat);
+		const { chatId, streaming, interactive } = useContext(MarkdownChat);
 		const match = /language-([\w+-]+)/.exec(className ?? "");
 		const content = String(children ?? "");
 		if (!match && !content.includes("\n")) {
 			return chatId && looksLikePath(content) ? <FileLink text={content} chatId={chatId} /> : <code>{children}</code>;
 		}
-		return <CodeBlock code={content.replace(/\n$/, "")} lang={match?.[1]} />;
+		const code = content.replace(/\n$/, "");
+		if (match?.[1] && OPENUI_LANGS.has(match[1].toLowerCase())) {
+			const fallback = <CodeBlock code={code} lang="text" />;
+			return (
+				<OpenUIBoundary fallback={fallback}>
+					<Suspense fallback={fallback}>
+						<OpenUIBlock code={code} chatId={chatId} streaming={streaming} interactive={interactive} />
+					</Suspense>
+				</OpenUIBoundary>
+			);
+		}
+		return <CodeBlock code={code} lang={match?.[1]} />;
 	},
 	table: ({ children }) => <TableBlock>{children}</TableBlock>,
 };
-export const Markdown = memo(function Markdown({ text, streaming, chatId }: { text: string; streaming?: boolean; chatId?: string }) {
+export const Markdown = memo(function Markdown({ text, streaming, chatId, interactive }: { text: string; streaming?: boolean; chatId?: string; interactive?: boolean }) {
+	const context = useMemo(() => ({ chatId, streaming, interactive }), [chatId, streaming, interactive]);
 	return (
-		<MarkdownChat.Provider value={chatId}>
+		<MarkdownChat.Provider value={context}>
 			<div className={`gy-md ${streaming ? "gy-streaming-caret" : ""}`}>
 				<ReactMarkdown
 					remarkPlugins={[remarkGfm, remarkMath]}

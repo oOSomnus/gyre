@@ -20,6 +20,13 @@ Choose **Float** in the pane menu, drag the title bar to move the pane and drag 
 - Use the model picker to choose a model for the focused chat. In its **Roles** view you can see the model omp resolves for each role and its configured effort. Use **Settings → Models & roles** to edit defaults or **Settings → Agent routing** to assign model overrides to sub-agents.
 - Edit agent definitions in **Agent Studio**, MCP servers in **Settings → MCP servers**, and user or project hooks in **Hook Studio**. The hook editor offers templates and a guided form. Restart affected chats after saving hook or MCP changes. **Settings → Config sources** lets omp read supported tools' user configuration in place.
 
+## OpenUI visualizations
+
+- Turn on **Settings → General → Visualizations** to let the agent answer with interactive charts, tables, cards, steps, tabs and forms built with [OpenUI](https://github.com/thesysdev/openui). The switch applies to every chat from its next message and needs no restart. It adds OpenUI's component reference to the agent's system prompt, roughly 9,000 extra tokens per request.
+- The agent writes each visualization as an `openui-lang` code block. Gyre renders the block in place while it streams, and the text around it stays a normal reply. The block header switches between the rendered view and the source, and copies the source. A block that cannot be rendered falls back to its source with the parser's error.
+- In the newest reply, buttons, follow-ups and form submits send their label and any form values to the agent as your next message, queued as a follow-up while it is busy. Links open in a browser tab, or in the Browser pane for localhost. Buttons in older replies do nothing, so a stale choice is never sent.
+- Blocks already in a transcript render whether or not the switch is on.
+
 ## Files, Git and Review
 
 | Pane | What you can do |

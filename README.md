@@ -2,7 +2,7 @@
 
 # Gyre
 
-Gyre is a tiled, keyboard-first interface for the omp coding agent. Run it in a browser or as a Linux desktop app. Open chats, terminals, diffs and local previews side by side, then switch between them with the keyboard. See the [interface guide](docs/ux-spec.md) and [omp project](https://github.com/can1357/oh-my-pi).
+Gyre is a tiled, keyboard-first interface for the omp coding agent. Run it in a browser or as a Linux desktop app. Open chats, terminals, diffs and local previews side by side, then switch between them with the keyboard. Optionally, let the agent answer with interactive charts and tables ([OpenUI visualizations](docs/ux-spec.md#openui-visualizations)). See the [interface guide](docs/ux-spec.md) and [omp project](https://github.com/can1357/oh-my-pi).
 
 ## Install
 
@@ -156,6 +156,12 @@ E2E_OUT="$(mktemp -d)" bun packages/e2e/run.ts
 ```
 
 The smoke test uses real omp and makes model calls only with `E2E_LIVE=1`.
+
+After upgrading `@openuidev/*` or editing Gyre's OpenUI rules, regenerate the system prompt the omp extension appends. The test suite fails while the checked-in copy is stale.
+
+```bash
+bun run openui-prompt
+```
 
 ### Build a release
 

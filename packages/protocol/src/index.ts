@@ -268,6 +268,23 @@ export interface PlanPrefs {
 	context: "fresh" | "compact" | "keep";
 }
 
+/**
+ * Gyre-wide feature switches (`/api/features`). The gateway mirrors them to a
+ * file named by `GYRE_FEATURES` that the omp extension reads every turn.
+ */
+export interface GyreFeatures {
+	/** Teach the agent OpenUI Lang so it can answer with live charts, tables and cards. */
+	openui: boolean;
+}
+
+export const DEFAULT_FEATURES: GyreFeatures = { openui: false };
+
+/** Keep only known switches with boolean values; anything else falls back to the default. */
+export function normalizeFeatures(value: unknown): GyreFeatures {
+	const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+	return { openui: typeof v.openui === "boolean" ? v.openui : DEFAULT_FEATURES.openui };
+}
+
 // ---------------------------------------------------------------------------
 // Git pane (`/api/projects/:id/git/...`)
 // ---------------------------------------------------------------------------

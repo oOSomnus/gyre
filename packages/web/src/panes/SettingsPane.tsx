@@ -9,6 +9,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { api, gateway, token } from "../lib/gateway";
 import type { ModelPickerRow } from "../lib/omp";
 import { ROLE_EFFORTS, roleSelector, selectorEffort, selectorModel, typedRoleSelector } from "../lib/role-selector";
+import { useFeatures } from "../lib/features";
 import { useRoles, useRolesStore } from "../lib/roles";
 import { useRoutingStore } from "../lib/config-map";
 import { SHORTCUT_HELP } from "../shell/shortcuts";
@@ -124,6 +125,29 @@ function DesktopNotifications() {
 	);
 }
 
+function Visualizations() {
+	const { features, loaded, saving, error, load, set } = useFeatures();
+	useEffect(() => {
+		void load();
+	}, [load]);
+	return (
+		<>
+			<div className="gy-row text-[12.5px]">
+				<label className="flex flex-1 items-center gap-2">
+					<input type="checkbox" checked={features.openui} disabled={!loaded || saving} onChange={e => void set({ openui: e.target.checked })} data-testid="feature-openui" />
+					Let the agent answer with interactive charts, tables and cards (OpenUI)
+				</label>
+				{error && <span style={{ color: "var(--err)" }}>{error}</span>}
+			</div>
+			<Hint>
+				Applies to every chat from its next message. The agent gets OpenUI's component reference (about 9,000 extra tokens per request) and writes{" "}
+				<code>openui-lang</code> blocks that render in the reply; buttons and follow-ups in them send a message back. Blocks already in a transcript
+				render either way.
+			</Hint>
+		</>
+	);
+}
+
 function General() {
 	const { theme, setTheme } = useApp();
 	const label = "font-mono text-[10px] tracking-[0.16em] uppercase";
@@ -131,6 +155,8 @@ function General() {
 		<>
 			<Head>Notifications</Head>
 			<DesktopNotifications />
+			<Head>Visualizations</Head>
+			<Visualizations />
 			<Head>Theme</Head>
 			<div className="grid items-stretch gap-2 p-3" style={{ gridTemplateColumns: "auto minmax(0, 1fr) minmax(0, 1fr)" }}>
 				<span />

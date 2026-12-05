@@ -5,7 +5,9 @@
 import { isKnownUiMethod, type OmpUiResponse } from "@gyre/protocol";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { gateway } from "../lib/gateway";
+import { CARD_PREFIX, collectFormData, OTHER_PREFIX, sanitizeForm } from "../lib/ask-form";
 import type { AskQuestion, UiRequest } from "../lib/omp";
+import { renderMermaid } from "./Markdown";
 
 function Choice({
 	index,
@@ -41,10 +43,6 @@ function Choice({
 			<span className="gy-kbd hidden sm:inline-flex">↵</span>
 		</button>
 	);
-}
-
-function nativeElements(form: HTMLFormElement): HTMLFormControlsCollection {
-	return Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, "elements")!.get!.call(form) as HTMLFormControlsCollection;
 }
 
 export function DialogCard({ chatId, request, active }: { chatId: string; request: UiRequest; active: boolean }) {
@@ -312,105 +310,7 @@ function AskBody({ request, onSubmit }: { request: UiRequest; onSubmit: (answers
 	);
 }
 
-// ---------- HTML form rendering (the `ask` tool's form protocol) ----------
-
-const ALLOWED_TAGS = new Set([
-	"FORM",
-	"FIELDSET",
-	"LEGEND",
-	"LABEL",
-	"INPUT",
-	"SELECT",
-	"OPTION",
-	"OPTGROUP",
-	"TEXTAREA",
-	"DIV",
-	"SPAN",
-	"P",
-	"BR",
-	"STRONG",
-	"EM",
-	"B",
-	"I",
-	"CODE",
-	"PRE",
-	"UL",
-	"OL",
-	"LI",
-	"H1",
-	"H2",
-	"H3",
-	"H4",
-	"SMALL",
-	"DETAILS",
-	"SUMMARY",
-	"HR",
-]);
-
-function sanitizeForm(html: string): HTMLFormElement {
-	const doc = new DOMParser().parseFromString(html, "text/html");
-	const walk = (el: Element) => {
-		for (const child of [...el.children]) {
-			if (!ALLOWED_TAGS.has(child.tagName)) {
-				child.remove();
-				continue;
-			}
-			for (const attr of [...child.attributes]) {
-				const name = attr.name.toLowerCase();
-				if (name.startsWith("on") || name === "style" || name === "action" || name === "formaction" || name === "src" || name === "href") {
-					child.removeAttribute(attr.name);
-				}
-			}
-			walk(child);
-		}
-	};
-	walk(doc.body);
-	let form = doc.body.querySelector("form");
-	if (!form) {
-		form = doc.createElement("form");
-		form.append(...doc.body.childNodes);
-	}
-	return form;
-}
-
-/** Collect submitted values following omp's documented `data` shape. */
-function collectFormData(form: HTMLFormElement): Record<string, unknown> {
-	const data: Record<string, unknown> = {};
-	const names = new Set<string>();
-	for (const el of nativeElements(form)) {
-		const name = (el as HTMLInputElement).name;
-		if (name && !name.startsWith("__mc_other__")) names.add(name);
-	}
-	for (const name of names) {
-		const fields = [...nativeElements(form)].filter(el => (el as HTMLInputElement).name === name) as Array<
-			HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-		>;
-		const first = fields[0];
-		if (!first) continue;
-		const other = (nativeElements(form).namedItem(`__mc_other__${name}`) as HTMLInputElement | null)?.value.trim();
-		if (first instanceof HTMLInputElement && (first.type === "checkbox" || first.type === "radio")) {
-			const group = fields as HTMLInputElement[];
-			const chosen = group.filter(f => f.checked && !f.disabled).map(f => f.value);
-			if (first.type === "checkbox" && group.length >= 2) {
-				data[name] = other ? [...chosen, other] : chosen;
-			} else if (other && group.length >= 2) {
-				data[name] = other;
-			} else if (chosen.length > 0) {
-				data[name] = chosen[0];
-			}
-		} else if (first instanceof HTMLSelectElement) {
-			if (first.multiple && first.options.length >= 2) data[name] = [...first.selectedOptions].map(o => o.value);
-			else if (first.value !== "") data[name] = first.value;
-		} else if (first instanceof HTMLInputElement && first.type === "hidden") {
-			data[name] = first.value;
-		} else if (first instanceof HTMLInputElement && (first.type === "number" || first.type === "range")) {
-			if (first.value !== "") data[name] = Number(first.value);
-		} else {
-			data[name] = first.value;
-		}
-	}
-	return data;
-}
+// ---------- HTML form rendering (the `ask` tool's form protocol, see lib/ask-form) ----------
 
 function FormBody({ request, onSubmit, onCancel }: { request: UiRequest; onSubmit: (d: Record<string, unknown>) => void; onCancel: () => void }) {
 	const host = useRef<HTMLDivElement>(null);
@@ -418,7 +318,7 @@ function FormBody({ request, onSubmit, onCancel }: { request: UiRequest; onSubmi
 	useLayoutEffect(() => {
 		onSubmitRef.current = onSubmit;
 	});
-	const form = useMemo(() => sanitizeForm(request.html ?? ""), [request.html]);
+	const form = useMemo(() => sanitizeForm(request.html ?? "", new DOMParser()), [request.html]);
 	useEffect(() => {
 		const container = host.current;
 		if (!container) return;
@@ -427,15 +327,15 @@ function FormBody({ request, onSubmit, onCancel }: { request: UiRequest; onSubmi
 		// Offer free-text "Other" for radio/checkbox groups of 2+ options without one.
 		const groups = new Map<string, HTMLInputElement[]>();
 		for (const input of form.querySelectorAll<HTMLInputElement>("input[type=radio],input[type=checkbox]")) {
-			if (!input.name) continue;
+			if (!input.name || input.name.startsWith(CARD_PREFIX)) continue;
 			groups.set(input.name, [...(groups.get(input.name) ?? []), input]);
 		}
 		for (const [name, inputs] of groups) {
 			if (inputs.length < 2) continue;
 			const hasOther = inputs.some(i => (i.closest("label")?.textContent ?? i.value).trim().toLowerCase() === "other");
-			if (hasOther || form.querySelector(`[name="__mc_other__${CSS.escape(name)}"]`)) continue;
+			if (hasOther || form.querySelector(`[name="${OTHER_PREFIX}${CSS.escape(name)}"]`)) continue;
 			const other = document.createElement("input");
-			other.name = `__mc_other__${name}`;
+			other.name = `${OTHER_PREFIX}${name}`;
 			other.placeholder = "Other…";
 			other.className = "gy-input mt-1 w-full";
 			const last = inputs[inputs.length - 1];
@@ -444,13 +344,29 @@ function FormBody({ request, onSubmit, onCancel }: { request: UiRequest; onSubmi
 		for (const el of form.querySelectorAll<HTMLElement>("input:not([type=radio]):not([type=checkbox]):not([type=hidden]),select,textarea")) {
 			if (!el.classList.contains("gy-input")) el.classList.add("gy-input");
 		}
+		// `<pre class="mermaid">` diagrams (omp 19.4 ask forms): render beside the source, which stays as a fallback.
+		const diagrams: Array<() => void> = [];
+		for (const pre of form.querySelectorAll<HTMLPreElement>("pre.mermaid")) {
+			const target = document.createElement("div");
+			target.className = "flex justify-center p-2";
+			pre.after(target);
+			const cancel = renderMermaid(target, pre.textContent ?? "", ok => (pre.style.display = ok ? "none" : ""));
+			diagrams.push(() => {
+				cancel();
+				target.remove();
+				pre.style.display = "";
+			});
+		}
 		const submit = (event: SubmitEvent) => {
 			event.preventDefault();
 			if (!HTMLFormElement.prototype.reportValidity.call(form)) return;
 			onSubmitRef.current(collectFormData(form));
 		};
 		form.addEventListener("submit", submit);
-		return () => form.removeEventListener("submit", submit);
+		return () => {
+			form.removeEventListener("submit", submit);
+			for (const cancel of diagrams) cancel();
+		};
 	}, [form]);
 	return (
 		<div className="space-y-3">

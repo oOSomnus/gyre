@@ -5,10 +5,11 @@
  */
 import type { FsFile, PaneSpec, Workspace } from "@gyre/protocol";
 import type { Terminal } from "@xterm/xterm";
+import { isLoopbackUrl } from "../lib/browser";
 import { api, gateway } from "../lib/gateway";
 import type { AgentMessage } from "../lib/omp";
 import { textOf } from "../lib/omp";
-import { openChatPane, paneIdsInOrder, useApp } from "./app";
+import { openBrowserPane, openChatPane, paneIdsInOrder, useApp } from "./app";
 import { attachChat, closeChat } from "./chat-lifecycle";
 import { loadHistory, resetTranscript, useChats } from "./chats";
 
@@ -103,6 +104,76 @@ export function viewMessage(chatId: string, message: AgentMessage, mode: "view" 
 /** Send an edited version of an assistant reply back to the agent. */
 export async function sendReview(chatId: string, original: string, revised: string): Promise<void> {
 	const message = `I reviewed and edited your previous reply. Treat my version as authoritative and continue from it.\n\n<original>\n${original}\n</original>\n\n<revised>\n${revised}\n</revised>`;
+	const busy = useChats.getState().chats[chatId]?.busy;
+	await gateway.rpc(chatId, busy ? { type: "prompt", message, streamingBehavior: "followUp" } : { type: "prompt", message });
+}
+
+/** What an OpenUI component sent: OpenUI's `ActionEvent`, as far as Gyre reads it. */
+export interface OpenUIActionEvent {
+	type: string;
+	params?: Record<string, unknown>;
+	humanFriendlyMessage?: string;
+	formState?: Record<string, unknown>;
+	formName?: string;
+}
+
+/** A form field value as text: OpenUI keeps fields as `{ value, componentType }`. */
+function fieldText(value: unknown): string | undefined {
+	const raw = value && typeof value === "object" && !Array.isArray(value) && "value" in value ? (value as { value: unknown }).value : value;
+	if (raw === undefined || raw === null || raw === "") return undefined;
+	if (Array.isArray(raw)) return raw.length ? raw.map(String).join(", ") : undefined;
+	if (typeof raw === "object") return JSON.stringify(raw);
+	return String(raw);
+}
+
+/**
+ * The user message an OpenUI "continue the conversation" action sends: the
+ * button's text, then any form values as `- field: value` lines. Undefined when
+ * there is nothing to send.
+ */
+export function openUIActionMessage(event: OpenUIActionEvent): string | undefined {
+	const label = (event.humanFriendlyMessage ?? (typeof event.params?.text === "string" ? event.params.text : "")).trim();
+	const fields: string[] = [];
+	const state = event.formState ?? {};
+	const form = event.formName ? state[event.formName] : undefined;
+	const entries =
+		form && typeof form === "object" && !Array.isArray(form)
+			? Object.entries(form)
+			: Object.entries(state).flatMap(([key, value]): Array<[string, unknown]> =>
+					value && typeof value === "object" && !Array.isArray(value) && !("value" in value) ? Object.entries(value) : [[key, value]],
+				);
+	for (const [field, value] of entries) {
+		if (field.startsWith("$")) continue;
+		const text = fieldText(value);
+		if (text !== undefined) fields.push(`- ${field}: ${text}`);
+	}
+	const body = [label, fields.join("\n")].filter(Boolean).join("\n\n");
+	return body || undefined;
+}
+
+/**
+ * Carry out an action from an OpenUI block in a reply: "continue the
+ * conversation" sends a user message to the chat (queued as a follow-up while
+ * it is busy); "open url" opens http(s) links, localhost ones in a browser
+ * pane. Anything else is ignored: no data tools are connected.
+ */
+export async function sendOpenUIAction(chatId: string, event: OpenUIActionEvent): Promise<void> {
+	if (event.type === "open_url") {
+		const url = typeof event.params?.url === "string" ? event.params.url : "";
+		let parsed: URL;
+		try {
+			parsed = new URL(url);
+		} catch {
+			return;
+		}
+		if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
+		if (isLoopbackUrl(parsed.href)) openBrowserPane(parsed.href);
+		else window.open(parsed.href, "_blank", "noopener,noreferrer");
+		return;
+	}
+	if (event.type !== "continue_conversation") return;
+	const message = openUIActionMessage(event);
+	if (!message) return;
 	const busy = useChats.getState().chats[chatId]?.busy;
 	await gateway.rpc(chatId, busy ? { type: "prompt", message, streamingBehavior: "followUp" } : { type: "prompt", message });
 }

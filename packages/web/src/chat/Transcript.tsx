@@ -26,6 +26,17 @@ export function TranscriptItems({
 	/** A sub-agent's transcript: no message actions that would act on `chatId`'s own session. */
 	readOnly?: boolean;
 }) {
+	// Only the newest reply's OpenUI blocks take actions: an older one's buttons would answer a stale question.
+	let latestReply = -1;
+	for (let i = items.length - 1; i >= 0; i--) {
+		const item = items[i];
+		if (item?.kind !== "message") continue;
+		if (item.message.role === "user") break;
+		if (item.message.role === "assistant") {
+			latestReply = i;
+			break;
+		}
+	}
 	return (
 		<>
 			{items.map((item, index) => {
@@ -43,6 +54,7 @@ export function TranscriptItems({
 									toolResults={toolResults}
 									chatId={chatId}
 									readOnly={readOnly}
+									interactive={!readOnly && index === latestReply}
 									hideAbort={isPlanSubmitAbort(items, index, toolResults)}
 								/>
 							);

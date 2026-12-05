@@ -226,7 +226,7 @@ export function TopBar() {
 								</button>
 							</Dropdown.Trigger>
 							<Dropdown.Portal>
-								<Dropdown.Content sideOffset={8} align="end" className="gy-menu">
+								<Dropdown.Content sideOffset={8} align="end" className="gy-menu max-h-[var(--radix-dropdown-menu-content-available-height)] max-w-[calc(100vw-1rem)] overflow-y-auto">
 									<Dropdown.Item className={itemCls} onSelect={() => setEditing(true)}>
 										<Pencil size={13} /> Rename workspace
 									</Dropdown.Item>
@@ -247,8 +247,8 @@ export function TopBar() {
 										))}
 										{THEME_ORDER.map(id => (
 											<Dropdown.RadioItem key={id} value={id} className={itemCls} data-testid={`menu-theme-${id}`}>
-												<span className="w-3 text-center">{theme === id ? "●" : ""}</span>
-												<span className="flex-1">{THEMES[id].label}</span>
+												<span className="w-3 shrink-0 text-center" aria-hidden>{theme === id ? "●" : ""}</span>
+												<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{THEMES[id].label}</span>
 												<ThemeSwatch theme={THEMES[id]} height={8} />
 											</Dropdown.RadioItem>
 										))}

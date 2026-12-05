@@ -7,13 +7,11 @@
 @import "@fontsource/jetbrains-mono/600.css";
 @import "katex/dist/katex.min.css";
 @import "@xyflow/react/dist/style.css";
+@import "./openbridge.css";
 
 /*
- * Gyre themes come in light/dark pairs: graphite (default) / carbon, riso / blacklight,
- * greenbar / phosphor and dune / dusk.
- * Each theme defines the full token set below; components only read tokens.
- * A halftone dot runs through the chrome, title bars and chat strip of every theme.
- * Title-bar treatments per theme live at the end of the components layer.
+ * Each theme defines the full token set. The original families use halftone
+ * and define their title-bar treatments at the end of the components layer.
  */
 [data-theme="graphite"] {
 	--chrome: #0f1420;
@@ -1711,6 +1709,18 @@ select.gy-input {
 .gy-menu-item[data-highlighted],
 .gy-menu-item:hover {
 	background: var(--tint-tool);
+}
+
+.gy-theme-card {
+	background: var(--panel-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+
+.gy-theme-card[aria-pressed="true"] {
+	background: var(--choice-active);
+	border-color: var(--border-strong);
+	box-shadow: 2px 2px 0 var(--border-strong);
 }
 
 /* cmdk */

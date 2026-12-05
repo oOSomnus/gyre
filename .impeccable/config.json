@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "packages/web/src/styles.css"
+        ],
+        "createdAt": "2026-12-05T23:56:28.055Z",
+        "reason": "Agent review: the only side-tab finding in this stylesheet is the existing Markdown blockquote rule, which marks quoted text with a conventional vertical bar."
+      }
+    ]
+  }
+}

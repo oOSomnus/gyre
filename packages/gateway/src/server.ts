@@ -151,7 +151,7 @@ export async function startGateway(config: GatewayConfig): Promise<Gateway> {
 	mkdirSync(planPrefsDir, { recursive: true });
 	const planPrefsPath = (chatId: string) => join(planPrefsDir, `${new Bun.CryptoHasher("sha256").update(chatId).digest("hex")}.json`);
 	// Feature switches; the omp extension re-reads this file every turn, so changes apply without a restart.
-	const featuresPath = join(config.dataDir, "features.json");
+	const featuresPath = resolve(config.dataDir, "features.json");
 	const readFeatures = (): GyreFeatures => {
 		try {
 			return normalizeFeatures(JSON.parse(readFileSync(featuresPath, "utf8")));

@@ -15,6 +15,12 @@ test("the prompt asks for fenced openui-lang blocks and drops rules for tools Gy
 	expect(prompt).not.toContain("ENTIRE response");
 	expect(prompt).not.toMatch(/realistic\/plausible data/);
 	expect(prompt).not.toContain("Multi-query refresh");
+	expect(prompt).not.toContain("$days");
+	expect(prompt).not.toContain("third Form argument");
+	expect(prompt).toContain("as the second argument in Form(name, buttons, fields)");
+	expect(prompt).toContain("tbl = Table(");
+	expect(prompt).toContain("chart = BarChart(");
+	expect(prompt).toContain('form = Form("contact", btns,');
 });
 
 test("the prompt's own example is a valid program for the full library", () => {

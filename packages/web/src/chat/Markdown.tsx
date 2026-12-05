@@ -1,5 +1,5 @@
 import { Check, Copy, Download } from "lucide-react";
-import { createContext, lazy, memo, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Component, createContext, lazy, memo, type ReactNode, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
@@ -250,6 +250,18 @@ function FileLink({ text, chatId }: { text: string; chatId?: string }) {
 const OpenUIBlock = lazy(() => import("./OpenUIBlock"));
 const OPENUI_LANGS = new Set(["openui-lang", "openui"]);
 
+class OpenUIBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+	state = { failed: false };
+
+	static getDerivedStateFromError() {
+		return { failed: true };
+	}
+
+	render() {
+		return this.state.failed ? this.props.fallback : this.props.children;
+	}
+}
+
 interface MarkdownContext {
 	chatId?: string;
 	streaming?: boolean;
@@ -302,10 +314,13 @@ const markdownComponents: Components = {
 		}
 		const code = content.replace(/\n$/, "");
 		if (match?.[1] && OPENUI_LANGS.has(match[1].toLowerCase())) {
+			const fallback = <CodeBlock code={code} lang="text" />;
 			return (
-				<Suspense fallback={<CodeBlock code={code} lang="text" />}>
-					<OpenUIBlock code={code} chatId={chatId} streaming={streaming} interactive={interactive} />
-				</Suspense>
+				<OpenUIBoundary fallback={fallback}>
+					<Suspense fallback={fallback}>
+						<OpenUIBlock code={code} chatId={chatId} streaming={streaming} interactive={interactive} />
+					</Suspense>
+				</OpenUIBoundary>
 			);
 		}
 		return <CodeBlock code={code} lang={match?.[1]} />;

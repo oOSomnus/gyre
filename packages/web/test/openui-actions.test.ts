@@ -50,6 +50,16 @@ test("nothing to say sends nothing", async () => {
 	expect(sent).toEqual([]);
 });
 
+test("a named form can submit both a field named value and other fields", () => {
+	expect(
+		openUIActionMessage({
+			type: "continue_conversation",
+			formName: "contact",
+			formState: { contact: { value: { value: "Ada" }, email: { value: "a@x" } } },
+		}),
+	).toBe("- value: Ada\n- email: a@x");
+});
+
 test("continue_conversation prompts the chat, as a follow-up while it is busy", async () => {
 	sent.length = 0;
 	await sendOpenUIAction("c1", { type: "continue_conversation", params: {}, humanFriendlyMessage: "Yes" });

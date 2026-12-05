@@ -10,6 +10,7 @@ import { api } from "./gateway";
 interface FeaturesStore {
 	features: GyreFeatures;
 	loaded: boolean;
+	saving: boolean;
 	error: string | null;
 	load(): Promise<void>;
 	set(patch: Partial<GyreFeatures>): Promise<void>;
@@ -17,24 +18,36 @@ interface FeaturesStore {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-export const useFeatures = create<FeaturesStore>((set, get) => ({
-	features: DEFAULT_FEATURES,
-	loaded: false,
-	error: null,
-	async load() {
-		try {
-			set({ features: await api<GyreFeatures>("/api/features"), loaded: true, error: null });
-		} catch (error) {
-			set({ error: `Could not load settings: ${message(error)}` });
-		}
-	},
-	async set(patch) {
-		const previous = get().features;
-		set({ features: { ...previous, ...patch }, error: null });
-		try {
-			set({ features: await api<GyreFeatures>("/api/features", { method: "PUT", body: JSON.stringify(patch) }), loaded: true });
-		} catch (error) {
-			set({ features: previous, error: `Could not save: ${message(error)}` });
-		}
-	},
-}));
+export const useFeatures = create<FeaturesStore>((set, get) => {
+	let requestVersion = 0;
+
+	return {
+		features: DEFAULT_FEATURES,
+		loaded: false,
+		saving: false,
+		error: null,
+		async load() {
+			if (get().saving) return;
+			const version = ++requestVersion;
+			try {
+				const features = await api<GyreFeatures>("/api/features");
+				if (version === requestVersion) set({ features, loaded: true, error: null });
+			} catch (error) {
+				if (version === requestVersion) set({ error: `Could not load settings: ${message(error)}` });
+			}
+		},
+		async set(patch) {
+			const { features: confirmed, saving } = get();
+			if (saving) return;
+			// Discard in-flight loads before exposing the optimistic value.
+			requestVersion++;
+			set({ features: { ...confirmed, ...patch }, saving: true, error: null });
+			try {
+				const features = await api<GyreFeatures>("/api/features", { method: "PUT", body: JSON.stringify(patch) });
+				set({ features, loaded: true, saving: false });
+			} catch (error) {
+				set({ features: confirmed, saving: false, error: `Could not save: ${message(error)}` });
+			}
+		},
+	};
+});

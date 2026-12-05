@@ -27,6 +27,13 @@ test("a booldeck becomes one fieldset per card with the deck's labels and Skip p
 	const f = form(DECK);
 	const cards = [...f.querySelectorAll<HTMLElement>("fieldset.gy-deck-card")];
 	expect(cards.map(c => c.dataset.card)).toEqual(["n_plus_one", "stale_badge", "typo"]);
+	const questionIds = cards.map(c => c.getAttribute("aria-labelledby"));
+	expect(new Set(questionIds).size).toBe(cards.length);
+	expect(questionIds.map(id => f.querySelector(`[id="${id}"]`)?.textContent?.trim())).toEqual([
+		expect.stringContaining("N+1 queries"),
+		expect.stringContaining("Badge count lags"),
+		"Typo in footer",
+	]);
 	expect(cards[0]?.textContent).toContain("N+1 queries");
 	expect(cards[0]?.textContent).toContain("Fix");
 	expect(cards[0]?.textContent).toContain("Ignore");

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { type ServerMessage, uiRequestKind } from "@gyre/protocol";
 import { Chat, ChatManager, type Subscriber } from "../src/chats";
 import { configKeyAllowed, OmpCli } from "../src/omp-cli";
@@ -403,7 +403,7 @@ describe("Gateway: settings, plan prefs, remote access and terminals", () => {
 			host: "127.0.0.1",
 			port: 0,
 			token: "tok",
-			dataDir: join(settingsTmp, "data"),
+			dataDir: relative(process.cwd(), join(settingsTmp, "data")),
 			webDist: web,
 			ompPath: FAKE_OMP,
 			idleReapMs: 0,
@@ -439,6 +439,7 @@ describe("Gateway: settings, plan prefs, remote access and terminals", () => {
 		const created = await (await fetch(`${gateway.url}/api/projects`, { method: "POST", headers: authed, body: JSON.stringify({ path: project }) })).json();
 		const chat = await gateway.chats.open({ projectId: created.id, cwd: project, chatId: "features-chat" });
 		const env = await chat.process.call<{ features: string }>({ type: "get_env" });
+		expect(env.features).toBe(join(settingsTmp, "data", "features.json"));
 		expect(JSON.parse(readFileSync(env.features, "utf8"))).toEqual({ openui: true });
 		await fetch(`${gateway.url}/api/features`, { method: "PUT", headers: authed, body: JSON.stringify({ openui: false }) });
 		// The same file, rewritten in place: a running omp sees the change on its next turn.

@@ -92,6 +92,8 @@ function radio(doc: Document, name: string, value: string, label: string, checke
 	return wrap;
 }
 
+let deckQuestionId = 0;
+
 /** Turn each `<card name>` of a `<booldeck>` into a fieldset with Yes / No / Skip radios. */
 function expandDecks(doc: Document, root: Element): void {
 	for (const deck of [...root.querySelectorAll("booldeck")]) {
@@ -109,6 +111,8 @@ function expandDecks(doc: Document, root: Element): void {
 			body.append(...card.childNodes);
 			fieldset.append(body);
 			if (name) {
+				body.id = `gy-deck-question-${++deckQuestionId}`;
+				fieldset.setAttribute("aria-labelledby", body.id);
 				fieldset.dataset.card = name;
 				const options = doc.createElement("div");
 				options.className = "gy-deck-options";

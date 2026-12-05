@@ -41,20 +41,30 @@ const GYRE_RULES = [
 	"Buttons, follow-up items and form submits send their label (and a form's values) back to you as the user's next message; @OpenUrl opens a link for the user. Use them for real next steps only.",
 ];
 
+const UNSUPPORTED_TOOL_GUIDANCE = /\b(?:Quer(?:y|ies)|Mutations?)\b|\$[a-zA-Z_]\w*|@(?:Run|Set|Reset|Count|Each|Filter|Sort)\b/;
 /** Library rules that do not apply in Gyre (no data tools, no invented data). */
-const DROPPED_RULE = /realistic\/plausible data|@Run\(|Query|Mutation|\$variables|@Reset|EditableTable/;
+const DROPPED_RULE = /realistic\/plausible data|EditableTable/;
 
 export function buildOpenUIPrompt(): string {
-	const rules = (openuiPromptOptions.additionalRules ?? []).filter(rule => !DROPPED_RULE.test(rule));
-	return openuiLibrary.prompt({
+	const rules = (openuiPromptOptions.additionalRules ?? []).filter(rule => !DROPPED_RULE.test(rule) && !UNSUPPORTED_TOOL_GUIDANCE.test(rule));
+	const componentGroups = openuiLibrary.componentGroups?.map(group => ({
+		...group,
+		notes: group.notes
+			?.filter(note => !UNSUPPORTED_TOOL_GUIDANCE.test(note))
+			.map(note => note.replace("as the third Form argument.", "as the second argument in Form(name, buttons, fields).")),
+	}));
+	// The prompt generator accepts component group overrides alongside its public options.
+	const options = {
 		...openuiPromptOptions,
+		componentGroups,
 		preamble: PREAMBLE,
 		inlineMode: false,
 		toolCalls: false,
 		bindings: false,
 		builtinFunctions: false,
 		additionalRules: [...rules, ...GYRE_RULES],
-	});
+	};
+	return openuiLibrary.prompt(options);
 }
 
 /** The generated TypeScript module the omp extension imports. */

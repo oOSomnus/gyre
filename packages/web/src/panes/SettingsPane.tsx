@@ -126,7 +126,7 @@ function DesktopNotifications() {
 }
 
 function Visualizations() {
-	const { features, loaded, error, load, set } = useFeatures();
+	const { features, loaded, saving, error, load, set } = useFeatures();
 	useEffect(() => {
 		void load();
 	}, [load]);
@@ -134,7 +134,7 @@ function Visualizations() {
 		<>
 			<div className="gy-row text-[12.5px]">
 				<label className="flex flex-1 items-center gap-2">
-					<input type="checkbox" checked={features.openui} disabled={!loaded} onChange={e => void set({ openui: e.target.checked })} data-testid="feature-openui" />
+					<input type="checkbox" checked={features.openui} disabled={!loaded || saving} onChange={e => void set({ openui: e.target.checked })} data-testid="feature-openui" />
 					Let the agent answer with interactive charts, tables and cards (OpenUI)
 				</label>
 				{error && <span style={{ color: "var(--err)" }}>{error}</span>}

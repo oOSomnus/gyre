@@ -135,15 +135,17 @@ export function openUIActionMessage(event: OpenUIActionEvent): string | undefine
 	const label = (event.humanFriendlyMessage ?? (typeof event.params?.text === "string" ? event.params.text : "")).trim();
 	const fields: string[] = [];
 	const state = event.formState ?? {};
-	// Form state may be keyed by form name, then field name.
-	const forms = event.formName && state[event.formName] && typeof state[event.formName] === "object" ? { [event.formName]: state[event.formName] } : state;
-	for (const [key, value] of Object.entries(forms)) {
-		const nested = value && typeof value === "object" && !Array.isArray(value) && !("value" in value) ? (value as Record<string, unknown>) : { [key]: value };
-		for (const [field, v] of Object.entries(nested)) {
-			if (field.startsWith("$")) continue;
-			const text = fieldText(v);
-			if (text !== undefined) fields.push(`- ${field}: ${text}`);
-		}
+	const form = event.formName ? state[event.formName] : undefined;
+	const entries =
+		form && typeof form === "object" && !Array.isArray(form)
+			? Object.entries(form)
+			: Object.entries(state).flatMap(([key, value]): Array<[string, unknown]> =>
+					value && typeof value === "object" && !Array.isArray(value) && !("value" in value) ? Object.entries(value) : [[key, value]],
+				);
+	for (const [field, value] of entries) {
+		if (field.startsWith("$")) continue;
+		const text = fieldText(value);
+		if (text !== undefined) fields.push(`- ${field}: ${text}`);
 	}
 	const body = [label, fields.join("\n")].filter(Boolean).join("\n\n");
 	return body || undefined;

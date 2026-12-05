@@ -197,6 +197,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 	toolResults,
 	chatId,
 	readOnly,
+	interactive,
 	hideAbort,
 }: {
 	message: AgentMessage;
@@ -206,6 +207,8 @@ export const AssistantMessage = memo(function AssistantMessage({
 	chatId?: string;
 	/** No view · review · fork actions; tool cards still use `chatId`. */
 	readOnly?: boolean;
+	/** The newest reply in its chat: its OpenUI blocks may send actions. */
+	interactive?: boolean;
 	/** The abort is internal control flow (e.g. the run ended after submit_plan): no "Turn aborted" card. */
 	hideAbort?: boolean;
 }) {
@@ -240,7 +243,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 								)}
 							</CardHead>
 							<div className="gy-card-body">
-								<Markdown text={text} streaming={streaming && i === blocks.length - 1} chatId={chatId} />
+								<Markdown text={text} streaming={streaming && i === blocks.length - 1} chatId={chatId} interactive={interactive} />
 							</div>
 						</div>
 					);

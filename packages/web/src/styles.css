@@ -1435,48 +1435,48 @@ select.gy-input {
 .gy-md > :last-child {
 	margin-bottom: 0;
 }
-.gy-md p,
-.gy-md ul,
-.gy-md ol,
-.gy-md blockquote,
-.gy-md table {
+.gy-md p:not(:where(.gy-openui *)),
+.gy-md ul:not(:where(.gy-openui *)),
+.gy-md ol:not(:where(.gy-openui *)),
+.gy-md blockquote:not(:where(.gy-openui *)),
+.gy-md table:not(:where(.gy-openui *)) {
 	margin: 0.55em 0;
 }
-.gy-md ul {
+.gy-md ul:not(:where(.gy-openui *)) {
 	list-style: disc;
 	padding-left: 1.4em;
 }
-.gy-md ol {
+.gy-md ol:not(:where(.gy-openui *)) {
 	list-style: decimal;
 	padding-left: 1.4em;
 }
-.gy-md li > input[type="checkbox"] {
+.gy-md li > input[type="checkbox"]:not(:where(.gy-openui *)) {
 	margin-right: 6px;
 	accent-color: var(--accent);
 }
-.gy-md h1,
-.gy-md h2,
-.gy-md h3,
-.gy-md h4 {
+.gy-md h1:not(:where(.gy-openui *)),
+.gy-md h2:not(:where(.gy-openui *)),
+.gy-md h3:not(:where(.gy-openui *)),
+.gy-md h4:not(:where(.gy-openui *)) {
 	margin: 0.9em 0 0.4em;
 	font-weight: 600;
 	line-height: 1.3;
 }
-.gy-md h1 {
+.gy-md h1:not(:where(.gy-openui *)) {
 	font-size: 1.3em;
 }
-.gy-md h2 {
+.gy-md h2:not(:where(.gy-openui *)) {
 	font-size: 1.16em;
 }
-.gy-md h3 {
+.gy-md h3:not(:where(.gy-openui *)) {
 	font-size: 1.05em;
 }
-.gy-md a {
+.gy-md a:not(:where(.gy-openui *)) {
 	color: var(--info);
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
-.gy-md code:not(pre code) {
+.gy-md code:not(pre code):not(:where(.gy-openui *)) {
 	font-family: var(--font-mono);
 	font-size: 0.88em;
 	padding: 0.08em 0.35em;
@@ -1492,22 +1492,22 @@ select.gy-input {
 .gy-md .gy-file-link:hover {
 	color: var(--info);
 }
-.gy-md blockquote {
+.gy-md blockquote:not(:where(.gy-openui *)) {
 	border-left: 3px solid var(--border-strong);
 	padding-left: 0.8em;
 	color: var(--text-dim);
 }
-.gy-md table {
+.gy-md table:not(:where(.gy-openui *)) {
 	border-collapse: collapse;
 	font-size: 0.95em;
 }
-.gy-md th,
-.gy-md td {
+.gy-md th:not(:where(.gy-openui *)),
+.gy-md td:not(:where(.gy-openui *)) {
 	border: 1px solid var(--border-strong);
 	padding: 4px 10px;
 	text-align: left;
 }
-.gy-md th {
+.gy-md th:not(:where(.gy-openui *)) {
 	background: var(--panel);
 	font-family: var(--font-mono);
 	font-size: 0.8em;
@@ -1515,12 +1515,12 @@ select.gy-input {
 	text-transform: uppercase;
 	color: var(--text);
 }
-.gy-md hr {
+.gy-md hr:not(:where(.gy-openui *)) {
 	border: 0;
 	border-top: 1px solid var(--border-strong);
 	margin: 1em 0;
 }
-.gy-md img {
+.gy-md img:not(:where(.gy-openui *)) {
 	max-width: 100%;
 	border: 1px solid var(--border-strong);
 	cursor: zoom-in;

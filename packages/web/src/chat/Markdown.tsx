@@ -1,5 +1,5 @@
 import { Check, Copy, Download } from "lucide-react";
-import { createContext, useContext, memo, useEffect, useRef, useState } from "react";
+import { createContext, lazy, memo, Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
@@ -246,7 +246,17 @@ function FileLink({ text, chatId }: { text: string; chatId?: string }) {
 	);
 }
 
-const MarkdownChat = createContext<string | undefined>(undefined);
+/** OpenUI's renderer and styles load only when a reply contains a block. */
+const OpenUIBlock = lazy(() => import("./OpenUIBlock"));
+const OPENUI_LANGS = new Set(["openui-lang", "openui"]);
+
+interface MarkdownContext {
+	chatId?: string;
+	streaming?: boolean;
+	/** The newest reply: its OpenUI blocks may send actions. */
+	interactive?: boolean;
+}
+const MarkdownChat = createContext<MarkdownContext>({});
 const markdownComponents: Components = {
 	a: ({ href, children }) => (
 		<a
@@ -265,7 +275,7 @@ const markdownComponents: Components = {
 		</a>
 	),
 	img: function MarkdownImage({ src, alt }) {
-		const chatId = useContext(MarkdownChat);
+		const { chatId } = useContext(MarkdownChat);
 		if (typeof src === "string") {
 			let local: boolean;
 			try {
@@ -284,19 +294,28 @@ const markdownComponents: Components = {
 	},
 	pre: ({ children }) => <>{children}</>,
 	code: function MarkdownCode({ className, children }) {
-		const chatId = useContext(MarkdownChat);
+		const { chatId, streaming, interactive } = useContext(MarkdownChat);
 		const match = /language-([\w+-]+)/.exec(className ?? "");
 		const content = String(children ?? "");
 		if (!match && !content.includes("\n")) {
 			return chatId && looksLikePath(content) ? <FileLink text={content} chatId={chatId} /> : <code>{children}</code>;
 		}
-		return <CodeBlock code={content.replace(/\n$/, "")} lang={match?.[1]} />;
+		const code = content.replace(/\n$/, "");
+		if (match?.[1] && OPENUI_LANGS.has(match[1].toLowerCase())) {
+			return (
+				<Suspense fallback={<CodeBlock code={code} lang="text" />}>
+					<OpenUIBlock code={code} chatId={chatId} streaming={streaming} interactive={interactive} />
+				</Suspense>
+			);
+		}
+		return <CodeBlock code={code} lang={match?.[1]} />;
 	},
 	table: ({ children }) => <TableBlock>{children}</TableBlock>,
 };
-export const Markdown = memo(function Markdown({ text, streaming, chatId }: { text: string; streaming?: boolean; chatId?: string }) {
+export const Markdown = memo(function Markdown({ text, streaming, chatId, interactive }: { text: string; streaming?: boolean; chatId?: string; interactive?: boolean }) {
+	const context = useMemo(() => ({ chatId, streaming, interactive }), [chatId, streaming, interactive]);
 	return (
-		<MarkdownChat.Provider value={chatId}>
+		<MarkdownChat.Provider value={context}>
 			<div className={`gy-md ${streaming ? "gy-streaming-caret" : ""}`}>
 				<ReactMarkdown
 					remarkPlugins={[remarkGfm, remarkMath]}

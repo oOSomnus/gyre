@@ -43,6 +43,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 	const chat = useChats(s => s.chats[chatId]);
 	const [text, setText] = useState("");
 	const [images, setImages] = useState<PromptImage[]>([]);
+	const imageDraft = useRef(0);
 	const [selected, setSelected] = useState(0);
 	const [sending, setSending] = useState(false);
 	const inFlight = useRef(false);
@@ -56,7 +57,10 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 		if (chat?.editorInject && useChats.getState().chats[chatId]?.editorInject === chat.editorInject) {
 			const { text: injected, append, images: restoredImages } = chat.editorInject;
 			setText(prev => (append && prev.trim() ? `${prev.trimEnd()}\n\n${injected}` : injected));
-			if (restoredImages) setImages(restoredImages);
+			if (restoredImages) {
+				imageDraft.current += 1;
+				setImages(restoredImages);
+			}
 			ref.current?.focus();
 			if (useChats.getState().chats[chatId]?.editorInject === chat.editorInject) useChats.getState().patch(chatId, { editorInject: undefined });
 		}
@@ -84,7 +88,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 	const send = async (mode: "prompt" | "steer" | "followUp" = busy ? "steer" : "prompt") => {
 		const message = text.trim();
 		if (inFlight.current || (!message && images.length === 0) || !ready || rewinding) return;
-		const local = images.length === 0 || message === "/rewind" ? findLocalCommand(chatId, message) : undefined;
+		const local = images.length === 0 || /^\/rewind(?:\s|$)/.test(message) ? findLocalCommand(chatId, message) : undefined;
 		inFlight.current = true;
 		const submittedText = text;
 		const submittedImages = images;
@@ -107,6 +111,12 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 			inFlight.current = false;
 			setSending(false);
 		}
+	};
+
+	const addImages = async (files: File[]) => {
+		const draft = imageDraft.current;
+		const added = await Promise.all(files.map(fileToImage));
+		setImages(current => (draft === imageDraft.current ? [...current, ...added] : current));
 	};
 
 	const accept = (cmd: SlashCommand) => {
@@ -200,13 +210,12 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 						!ready ? "Starting omp…" : busy ? "Steer the agent (Enter) · queue a follow-up (Alt+Enter) · Esc to stop" : "Type your message… (/ for commands)"
 					}
 					onChange={e => setText(e.target.value)}
-					onPaste={async e => {
+					onPaste={e => {
 						if (rewinding) return;
 						const files = [...e.clipboardData.files].filter(f => f.type.startsWith("image/"));
 						if (files.length === 0) return;
 						e.preventDefault();
-						const added = await Promise.all(files.map(fileToImage));
-						setImages(imgs => [...imgs, ...added]);
+						void addImages(files);
 					}}
 					onKeyDown={e => {
 						if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -247,11 +256,10 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 						disabled={rewinding}
 						multiple
 						hidden
-						onChange={async e => {
-							const files = [...(e.target.files ?? [])];
-							const added = await Promise.all(files.map(fileToImage));
-							setImages(imgs => [...imgs, ...added]);
-							e.target.value = "";
+						onChange={e => {
+							const files = [...(e.currentTarget.files ?? [])];
+							e.currentTarget.value = "";
+							if (files.length) void addImages(files);
 						}}
 					/>
 				</label>

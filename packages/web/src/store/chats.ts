@@ -508,6 +508,9 @@ export function wireChatStore({ accepts }: { accepts(chatId: string): boolean })
 			const old = store.chats[message.chat.chatId];
 			const replaced = old?.info.generation !== message.chat.generation;
 			const rewound = old && !replaced && (old.info.rewindRevision ?? 0) !== (message.chat.rewindRevision ?? 0);
+			const rewindHistoryMoved =
+				old && !replaced && old.info.sessionPath !== message.chat.sessionPath && (old.rewindReloading || old.rewindHistoryError);
+			const reloadRewind = rewound || rewindHistoryMoved;
 			const previous = store.chats[message.chat.chatId]?.info.status;
 			store.setInfo(message.chat);
 			if (message.t === "chat_replay") store.patch(message.chat.chatId, { pendingUi: [] });
@@ -524,12 +527,19 @@ export function wireChatStore({ accepts }: { accepts(chatId: string): boolean })
 					rewindHistoryError: undefined,
 				});
 			}
-			if (rewound) {
+			if (reloadRewind) {
 				resetTranscript(message.chat.chatId);
-				store.patch(message.chat.chatId, { subagents: {}, queue: { steering: [], followUp: [] }, rewindPickerOpen: false });
+				store.patch(message.chat.chatId, {
+					subagents: {},
+					queue: { steering: [], followUp: [] },
+					rewindPickerOpen: false,
+					rewindReloading: false,
+					rewindHistoryError: undefined,
+				});
 			}
-			if (message.chat.status === "ready" && (previous !== "ready" || replaced || rewound || message.t === "chat_replay")) {
-				if (message.chat.rewindRevision && (rewound || previous !== "ready" || replaced || old?.rewindReloading || old?.rewindHistoryError)) {
+			if (message.chat.status === "ready" && (previous !== "ready" || replaced || reloadRewind || message.t === "chat_replay")) {
+				const resumeRewind = message.chat.rewindRevision && (previous !== "ready" || replaced || old?.rewindReloading || old?.rewindHistoryError);
+				if (reloadRewind || resumeRewind) {
 					void loadRewoundHistory(message.chat.chatId);
 				} else {
 					void loadHistory(message.chat.chatId).catch(() => undefined);
@@ -571,9 +581,11 @@ export function resetTranscript(chatId: string): void {
 
 export async function loadRewoundHistory(chatId: string): Promise<void> {
 	const info = useChats.getState().chats[chatId]?.info;
+	const epoch = historyEpochs.get(chatId);
 	const isCurrent = () => {
 		const current = useChats.getState().chats[chatId]?.info;
-		return info && current && current.generation === info.generation && current.sessionPath === info.sessionPath && current.rewindRevision === info.rewindRevision;
+		return info && current && historyEpochs.get(chatId) === epoch &&
+			current.generation === info.generation && current.sessionPath === info.sessionPath && current.rewindRevision === info.rewindRevision;
 	};
 	useChats.getState().patch(chatId, { rewindReloading: true, rewindHistoryError: undefined });
 	try {

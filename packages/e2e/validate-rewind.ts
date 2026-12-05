@@ -3,8 +3,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
+import type { ClientMessage, ServerMessage } from "@gyre/protocol";
 import { startGateway } from "../gateway/src/server";
 import { rewindHistory, rewindImage } from "../gateway/test/fixtures/rewind-history";
+
+declare global {
+	interface Window {
+		rewindImageReads: Array<() => Promise<void>>;
+	}
+}
 
 const scratch = mkdtempSync(join(tmpdir(), "gyre-rewind-e2e-"));
 const sessionPath = join(scratch, "original.json");
@@ -45,11 +52,40 @@ try {
 	const fork = prompt.getByRole("button", { name: "fork", exact: true });
 	const rewind = prompt.getByRole("button", { name: "rewind", exact: true });
 	assert(await fork.isVisible(), "Fork is missing beside Rewind");
+	await page.evaluate(() => {
+		const read = FileReader.prototype.readAsDataURL;
+		window.rewindImageReads = [];
+		FileReader.prototype.readAsDataURL = function (blob) {
+			window.rewindImageReads.push(() => new Promise(resolve => {
+				this.addEventListener("loadend", () => resolve(), { once: true });
+				read.call(this, blob);
+			}));
+		};
+	});
+	const imageInput = page.locator('input[type="file"][accept="image/*"]');
+	const imageFile = { name: "pending.png", mimeType: rewindImage.mimeType, buffer: Buffer.from(rewindImage.data, "base64") };
+	await imageInput.setInputFiles(imageFile);
+	await composer.evaluate((target, image) => {
+		const data = new DataTransfer();
+		data.items.add(new File([Uint8Array.from(atob(image.data), byte => byte.charCodeAt(0))], "clipboard.png", { type: image.mimeType }));
+		target.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+	}, rewindImage);
+	await page.waitForFunction(() => window.rewindImageReads.length === 2);
 	await rewind.click();
 	await reply.waitFor({ state: "detached" });
 	await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>("[data-composer]")?.value === "Second prompt");
 	const draftImage = page.getByAltText("pending");
 	assert((await draftImage.getAttribute("src")) === `data:${rewindImage.mimeType};base64,${rewindImage.data}`, "Rewind did not restore the attachment");
+	const finishImageReads = () => page.evaluate(async () => {
+		await Promise.all(window.rewindImageReads.splice(0).map(read => read()));
+		await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	});
+	await finishImageReads();
+	assert(await draftImage.count() === 1, "An image read from before Rewind appended to the restored draft");
+	await imageInput.setInputFiles(imageFile);
+	await finishImageReads();
+	assert(await draftImage.count() === 2, "An image read started after Rewind did not append");
+	await draftImage.last().locator("..").getByRole("button").click();
 	await page.getByText("First reply", { exact: true }).waitFor();
 
 	await page.keyboard.press("Control+k");
@@ -61,6 +97,33 @@ try {
 	await picker.waitFor({ state: "detached" });
 	assert((await composer.inputValue()) === "Second prompt", "Closing the picker discarded the draft");
 	assert(await draftImage.isVisible(), "Closing the picker discarded the attachment");
+
+	await composer.fill("/rewind First prompt");
+	await composer.press("Enter");
+	await page.getByText("Enter /rewind to open the message picker.", { exact: true }).waitFor({ timeout: 5_000 });
+	assert(await draftImage.isVisible(), "Rewind argument validation discarded the attachment");
+
+	const observer = await browser.newPage();
+	let holdHistory = false;
+	const historyRequests = new Set<string>();
+	const heldHistory: Array<() => void> = [];
+	await observer.routeWebSocket("**/ws", socket => {
+		const server = socket.connectToServer();
+		socket.onMessage(raw => {
+			const message = JSON.parse(String(raw)) as ClientMessage;
+			if (holdHistory && message.t === "rpc" && message.command.type === "get_messages") historyRequests.add(message.reqId);
+			server.send(raw);
+		});
+		server.onMessage(raw => {
+			const message = JSON.parse(String(raw)) as ServerMessage;
+			if (message.t === "result" && historyRequests.delete(message.reqId)) heldHistory.push(() => socket.send(raw));
+			else socket.send(raw);
+		});
+	});
+	await observer.goto(`${gateway.url}/#token=e2e`);
+	await observer.getByText("First reply", { exact: true }).waitFor();
+	const observerComposer = observer.locator('[data-composer="chat"]');
+	holdHistory = true;
 
 	await composer.fill("/rewind");
 	await composer.press("Enter");
@@ -92,6 +155,15 @@ try {
 	assert(workspace()?.panes.chat?.sessionPath !== currentPath, "A fresh session could not be started after rewinding");
 	await composer.fill("Continue from the fresh session");
 	assert(await page.getByRole("button", { name: "Send", exact: true }).isEnabled(), "The fresh session composer is blocked");
+	const observerDeadline = Date.now() + 5_000;
+	while (heldHistory.length < 2 && Date.now() < observerDeadline) await Bun.sleep(25);
+	assert(heldHistory.length === 2, "The observer did not reload history for the new session path");
+	heldHistory[0]();
+	await observer.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+	assert(await observerComposer.evaluate(editor => (editor as HTMLTextAreaElement).readOnly), "The stale load released the replacement history lock");
+	heldHistory[1]();
+	await observerComposer.fill("Continue from the observer");
+	assert(await observer.getByRole("button", { name: "Send", exact: true }).isEnabled(), "The observer remained locked after loading the replacement session");
 	assert(JSON.stringify(await Bun.file(sessionPath).json()) === JSON.stringify(rewindHistory), "The original saved session changed");
 	assert(errors.length === 0, errors.join("\n"));
 	console.log("PASS mouse and keyboard rewind, draft restoration, and reopen");

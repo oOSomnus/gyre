@@ -2,12 +2,13 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { type ServerMessage, uiRequestKind } from "@gyre/protocol";
+import { type ClientMessage, type RewindResult, type ServerMessage, uiRequestKind } from "@gyre/protocol";
 import { Chat, ChatManager, type Subscriber } from "../src/chats";
 import { configKeyAllowed, OmpCli } from "../src/omp-cli";
 import { OmpCommandError, OmpProcess } from "../src/omp-process";
 import { type Gateway, startGateway } from "../src/server";
 import { deleteMcp, listAgents, listMcp, parseAgentMarkdown, renderAgentMarkdown, saveAgent, saveMcp, setMcpEnabled, StudioError } from "../src/studio";
+import { rewindHistory, rewindImage } from "./fixtures/rewind-history";
 
 const FAKE_OMP = join(import.meta.dir, "fixtures/fake-omp.ts");
 const tmp = mkdtempSync(join(tmpdir(), "gyre-test-"));
@@ -230,6 +231,82 @@ describe("HTTP + WebSocket gateway", () => {
 		expect(failed && failed.t === "result" && !failed.ok && failed.code).toBe("unknown_command");
 		ws.close();
 	});
+
+	test("rewind validates the active branch, snapshots into the current pane, and publishes the new path", async () => {
+		const registered = gateway.store.addProject("Rewind", project);
+		const sessionPath = join(tmp, "rewind-history.json");
+		const original = {
+			...rewindHistory,
+			entries: [...rewindHistory.entries, { ...rewindHistory.entries[2], id: "off-branch" }],
+		};
+		await Bun.write(sessionPath, JSON.stringify(original));
+		const ws = new WebSocket(`ws://127.0.0.1:${gateway.port}/ws`);
+		const inbox: ServerMessage[] = [];
+		ws.onmessage = event => inbox.push(JSON.parse(String(event.data)));
+		await new Promise(resolve => (ws.onopen = resolve));
+		const send = (message: ClientMessage) => ws.send(JSON.stringify(message));
+		const reply = async (reqId: string) => {
+			const find = () => inbox.find(message => message.t === "result" && message.reqId === reqId);
+			await until(() => Boolean(find()));
+			return find();
+		};
+		const chatId = "chat-rewind";
+		const open = (reqId: string) => send({ t: "open_chat", chatId, reqId, projectId: registered.id, sessionPath });
+		const rpc = (reqId: string, type: string, payload = {}) => send({ t: "rpc", chatId, reqId, command: { type, ...payload } });
+		const rewind = (reqId: string, entryId: string, leafId = rewindHistory.leafId) =>
+			send({ t: "rewind_chat", chatId, reqId, entryId, leafId, sessionPath });
+		try {
+			send({ t: "hello", token: "tok" });
+			await until(() => inbox.some(message => message.t === "welcome"));
+			open("open");
+			expect(await reply("open")).toMatchObject({ ok: true });
+
+			rewind("latest", "second-reply");
+			expect(await reply("latest")).toMatchObject({ ok: true, data: { outcome: "already_there" } });
+			rewind("stale-tip", "first-reply", "first-reply");
+			expect(await reply("stale-tip")).toMatchObject({ ok: false, code: "stale_rewind" });
+			rewind("off-branch", "off-branch");
+			expect(await reply("off-branch")).toMatchObject({ ok: false, code: "stale_rewind" });
+
+			await Bun.write(sessionPath, JSON.stringify({ ...original, cancelRewind: true }));
+			rewind("cancelled", "first-prompt");
+			expect(await reply("cancelled")).toMatchObject({ ok: true, data: { outcome: "cancelled" } });
+			await Bun.write(sessionPath, JSON.stringify(original));
+
+			rpc("pending-turn", "prompt", { message: "busy" });
+			await until(() => inbox.some(message => message.t === "frame" && message.frame.id === "ui1"));
+			rewind("busy", "first-prompt");
+			expect(await reply("busy")).toMatchObject({ ok: false, code: "session_busy" });
+			send({ t: "ui_response", chatId, response: { id: "ui1", value: "Green" } });
+			await until(() => inbox.some(message => message.t === "frame" && message.frame.type === "session_settled"));
+
+			rewind("user", "second-prompt");
+			rewind("duplicate", "first-prompt");
+			rpc("blocked-prompt", "prompt", { message: "do not start" });
+			expect(await reply("duplicate")).toMatchObject({ ok: false, code: "rewind_pending" });
+			expect(await reply("blocked-prompt")).toMatchObject({ ok: false, code: "rewind_pending" });
+			const data: RewindResult = { outcome: "rewound", draft: { text: "Second prompt", images: [rewindImage] } };
+			expect(await reply("user")).toMatchObject({ ok: true, data });
+			const changed = inbox.find(message => message.t === "chat" && message.chat.rewindRevision === 1);
+			expect(changed).toMatchObject({ t: "chat", chat: { chatId, status: "ready" } });
+			expect(changed?.t === "chat" && changed.chat.sessionPath).not.toBe(sessionPath);
+			rpc("history", "get_messages");
+			expect(await reply("history")).toMatchObject({ ok: true, data: { messages: rewindHistory.entries.slice(0, 2).map(entry => entry.message) } });
+
+			send({ t: "close_chat", chatId });
+			await until(() => !gateway.chats.get(chatId));
+			open("resume");
+			expect(await reply("resume")).toMatchObject({ ok: true });
+			rpc("source", "get_entries");
+			expect(await reply("source")).toMatchObject({ ok: true, data: original });
+			rewind("assistant", "first-reply");
+			expect(await reply("assistant")).toMatchObject({ ok: true, data: { outcome: "rewound" } });
+			rpc("assistant-history", "get_messages");
+			expect(await reply("assistant-history")).toMatchObject({ ok: true, data: { messages: rewindHistory.entries.slice(0, 2).map(entry => entry.message) } });
+		} finally {
+			ws.close();
+		}
+	}, 15_000);
 
 	test("websocket: closing a chat while it is still opening stops its process; a newer open keeps it", async () => {
 		const registered = await (await fetch(`${gateway.url}/api/projects`, { method: "POST", headers: authed, body: JSON.stringify({ path: project }) })).json();

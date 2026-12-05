@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "bun run.ts",
-    "test:review": "bun validate-review.ts"
+    "test:review": "bun validate-review.ts",
+    "test:rewind": "bun validate-rewind.ts"
   },
   "devDependencies": {
     "playwright-core": "^1.58.0"

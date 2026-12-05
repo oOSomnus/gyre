@@ -4,6 +4,7 @@ import type { AgentMessage, ContentBlock, ThinkingBlock, ToolCallBlock } from ".
 import { stripAnsi, textOf } from "../lib/omp";
 import { forkAtMessage, openImage, viewMessage } from "../store/actions";
 import { useChats, type ToolExecution, type TranscriptItem } from "../store/chats";
+import { rewindAtMessage, rewindUnavailable } from "../store/rewind";
 import { rendererFor, type ToolResultLike } from "../tools/registry";
 import { CopyButton, Markdown } from "./Markdown";
 
@@ -11,7 +12,7 @@ export function time(ts?: number) {
 	return ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "";
 }
 
-/** Tinted card header: uppercase label on the left, "view · fork · time" cell on the right. */
+/** Tinted card header with a label and optional actions. */
 export function CardHead({
 	label,
 	children,
@@ -49,9 +50,10 @@ function Sep() {
 	return <span aria-hidden>·</span>;
 }
 
-/** The right-hand action cell: view · review · fork · copy · time. */
+/** The right-hand message action cell. */
 function MessageMeta({ chatId, message, review, text }: { chatId?: string; message: AgentMessage; review?: boolean; text: string }) {
 	const [error, setError] = useState<string | null>(null);
+	const rewindReason = useChats(state => chatId ? rewindUnavailable(state.chats[chatId]) : undefined);
 	return (
 		<>
 			{chatId && (
@@ -80,6 +82,21 @@ function MessageMeta({ chatId, message, review, text }: { chatId?: string; messa
 								fork
 							</button>
 							<Sep />
+							{!message.synthetic && (
+								<>
+									<button
+										type="button"
+										className="gy-rewind"
+										onClick={() => void rewindAtMessage(chatId, message)}
+										data-jump={rewindReason ? undefined : "rewind"}
+										disabled={Boolean(rewindReason)}
+										title={rewindReason ?? (message.role === "user" ? "Rewind and edit this prompt" : "Rewind to this reply")}
+									>
+										rewind
+									</button>
+									<Sep />
+								</>
+							)}
 						</>
 					)}
 				</>
@@ -98,7 +115,7 @@ function ImageThumb({ chatId, src, alt }: { chatId?: string; src: string; alt: s
 	);
 }
 
-/** `readOnly`: no view · review · fork actions (a sub-agent's message is not in `chatId`'s session). */
+/** Read-only transcripts belong to a sub-agent's session. */
 export const UserCard = memo(function UserCard({ message, chatId, readOnly }: { message: AgentMessage; chatId?: string; readOnly?: boolean }) {
 	const text = textOf(message.content);
 	const images = Array.isArray(message.content) ? message.content.filter(b => b.type === "image") : [];
@@ -205,7 +222,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 	toolExec: Record<string, ToolExecution>;
 	toolResults: Record<string, AgentMessage>;
 	chatId?: string;
-	/** No view · review · fork actions; tool cards still use `chatId`. */
+	/** Read-only transcripts expose tool cards without main-session message actions. */
 	readOnly?: boolean;
 	/** The newest reply in its chat: its OpenUI blocks may send actions. */
 	interactive?: boolean;

@@ -13,7 +13,9 @@ Choose **Float** in the pane menu, drag the title bar to move the pane and drag 
 ## Chats and settings
 
 - The chat strip shows the model, thinking level, agent status and context usage. It also opens Plan, Review, Objectives, Sub-agents and the Event graph. Narrow panes hide some controls. Use **Alt+C** to find actions for the focused pane.
-- Use **view** on a reply to open it in a separate pane or **review** to send an edited version of the reply back to the agent. Use **fork** to branch the conversation at a message. Use `/new` to start a fresh session in the pane, `/clear` to start one linked to the previous session, or `/resume` to open the session list.
+- Use **view** on a reply to open it in a separate pane or **review** to send an edited version of the reply back to the agent. Use **fork** to branch the conversation at a message.
+- Click **rewind** beside **fork**, or use `/rewind` to choose a saved message. Rewinding to your prompt brings it back to the composer. Rewinding to a reply keeps the reply. The new session opens in the same pane and the original is available in **Sessions**.
+- Use `/new` to start a fresh session in the pane, `/clear` to start one linked to the previous session, or `/resume` to open the session list.
 - Open a sub-agent's transcript from its card, the Agents pane or Task Manager. You can follow its work, steer it or cancel it. Task Manager also lists chats and terminals and can restart or stop them.
 - Use **Background jobs** to see commands, status and duration for async jobs. Stop a running job with **Kill**. The result becomes available after omp delivers it to the chat.
 - The notification bell shows questions, completed and failed runs, plans ready for review, completed jobs and warnings. **Settings → General** can enable system notifications for when the Gyre window or tab is hidden, subject to browser support and permission.

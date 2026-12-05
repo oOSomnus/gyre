@@ -2,7 +2,7 @@
  * Per-chat state, built by folding omp frames. Unknown frames are kept in the
  * raw log (Events pane) so new upstream events are visible without code changes.
  */
-import { type ChatInfo, type JobInfo, JOBS_WIDGET_KEY, type OmpFrame, PLAN_WIDGET_KEY, type PlanState, TURNS_WIDGET_KEY, type TurnsState, uiRequestKind } from "@gyre/protocol";
+import { type ChatInfo, type JobInfo, JOBS_WIDGET_KEY, type OmpFrame, PLAN_WIDGET_KEY, type PlanState, type PromptImage, TURNS_WIDGET_KEY, type TurnsState, uiRequestKind } from "@gyre/protocol";
 import { create } from "zustand";
 import { gateway } from "../lib/gateway";
 import { openChatPane } from "./app";
@@ -54,7 +54,11 @@ export interface ChatState {
 	queue: { steering: string[]; followUp: string[] };
 	subagents: Record<string, SubagentInfo>;
 	busy: boolean;
-	editorInject?: { text: string; nonce: number; append?: boolean };
+	editorInject?: { text: string; nonce: number; append?: boolean; images?: PromptImage[] };
+	rewindPickerOpen?: boolean;
+	rewindPending?: boolean;
+	rewindReloading?: boolean;
+	rewindHistoryError?: string;
 	frames: Array<{ ts: number; frame: OmpFrame }>;
 	historyLoaded: boolean;
 	/** Gyre plan mode, from the extension's `gyre.plan` widget. */
@@ -403,6 +407,8 @@ export function refreshState(chatId: string, delay = 150): void {
 				gateway.rpc<SessionState>(chatId, { type: "get_state" }).catch(() => null),
 				gateway.rpc<SessionStats>(chatId, { type: "get_session_stats" }).catch(() => null),
 			]);
+			const current = useChats.getState().chats[chatId];
+			if (!current || current.info.generation !== chat.info.generation || current.info.sessionPath !== chat.info.sessionPath) return;
 			const patch: Partial<ChatState> = {};
 			if (state) {
 				// The system prompt and tool dump are large and unused by the UI.
@@ -430,6 +436,7 @@ export async function startFreshSession(chatId: string, parentSession?: string):
 		const result = await gateway.rpc<{ cancelled?: boolean }>(chatId, { type: "new_session", ...(parentSession ? { parentSession } : {}) });
 		if (result?.cancelled) return false;
 		resetTranscript(chatId);
+		useChats.getState().patch(chatId, { historyLoaded: true, rewindReloading: false, rewindHistoryError: undefined });
 		return true;
 	} finally {
 		sessionTransitions.delete(chatId);
@@ -500,14 +507,33 @@ export function wireChatStore({ accepts }: { accepts(chatId: string): boolean })
 			if (!accepts(message.chat.chatId)) return;
 			const old = store.chats[message.chat.chatId];
 			const replaced = old?.info.generation !== message.chat.generation;
+			const rewound = old && !replaced && (old.info.rewindRevision ?? 0) !== (message.chat.rewindRevision ?? 0);
 			const previous = store.chats[message.chat.chatId]?.info.status;
 			store.setInfo(message.chat);
 			if (message.t === "chat_replay") store.patch(message.chat.chatId, { pendingUi: [] });
 			// Jobs belonged to the old process: the new one cannot list or kill them. Its turn list
 			// arrives once its session attaches; until then Review has none to offer.
-			if (replaced) store.patch(message.chat.chatId, { historyLoaded: false, jobs: [], turns: null });
-			if (message.chat.status === "ready" && (previous !== "ready" || replaced || message.t === "chat_replay")) {
-				void loadHistory(message.chat.chatId).catch(() => undefined);
+			if (replaced) {
+				store.patch(message.chat.chatId, {
+					historyLoaded: false,
+					jobs: [],
+					turns: null,
+					rewindPending: false,
+					rewindPickerOpen: false,
+					rewindReloading: false,
+					rewindHistoryError: undefined,
+				});
+			}
+			if (rewound) {
+				resetTranscript(message.chat.chatId);
+				store.patch(message.chat.chatId, { subagents: {}, queue: { steering: [], followUp: [] }, rewindPickerOpen: false });
+			}
+			if (message.chat.status === "ready" && (previous !== "ready" || replaced || rewound || message.t === "chat_replay")) {
+				if (message.chat.rewindRevision && (rewound || previous !== "ready" || replaced || old?.rewindReloading || old?.rewindHistoryError)) {
+					void loadRewoundHistory(message.chat.chatId);
+				} else {
+					void loadHistory(message.chat.chatId).catch(() => undefined);
+				}
 				void loadCommands(message.chat.chatId).catch(() => undefined);
 				// `events` while a sub-agent view of this chat is open, so a restart or reconnect keeps it live.
 				void gateway.rpc(message.chat.chatId, { type: "set_subagent_subscription", level: subagentLevel(message.chat.chatId) }).catch(() => undefined);
@@ -541,4 +567,22 @@ export function resetTranscript(chatId: string): void {
 		pendingUi: [],
 		historyLoaded: false,
 	});
+}
+
+export async function loadRewoundHistory(chatId: string): Promise<void> {
+	const info = useChats.getState().chats[chatId]?.info;
+	const isCurrent = () => {
+		const current = useChats.getState().chats[chatId]?.info;
+		return info && current && current.generation === info.generation && current.sessionPath === info.sessionPath && current.rewindRevision === info.rewindRevision;
+	};
+	useChats.getState().patch(chatId, { rewindReloading: true, rewindHistoryError: undefined });
+	try {
+		await loadHistory(chatId);
+	} catch (error) {
+		if (isCurrent()) {
+			useChats.getState().patch(chatId, { rewindHistoryError: (error as Error).message });
+		}
+	} finally {
+		if (isCurrent()) useChats.getState().patch(chatId, { rewindReloading: false });
+	}
 }

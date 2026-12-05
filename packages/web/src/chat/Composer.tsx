@@ -1,17 +1,12 @@
 import { ArrowUp, ImagePlus, Square, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { PromptImage } from "@gyre/protocol";
 import { gateway } from "../lib/gateway";
 import type { SlashCommand } from "../lib/omp";
 import { useChats } from "../store/chats";
 import { findLocalCommand, localCommands } from "./localCommands";
 
-interface PendingImage {
-	type: "image";
-	data: string;
-	mimeType: string;
-}
-
-function fileToImage(file: File): Promise<PendingImage> {
+function fileToImage(file: File): Promise<PromptImage> {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
 		reader.onload = () => {
@@ -47,19 +42,21 @@ function matchCommands(commands: SlashCommand[], query: string): SlashCommand[] 
 export function Composer({ chatId, focused }: { chatId: string; focused: boolean }) {
 	const chat = useChats(s => s.chats[chatId]);
 	const [text, setText] = useState("");
-	const [images, setImages] = useState<PendingImage[]>([]);
+	const [images, setImages] = useState<PromptImage[]>([]);
 	const [selected, setSelected] = useState(0);
 	const [sending, setSending] = useState(false);
 	const inFlight = useRef(false);
 	const ref = useRef<HTMLTextAreaElement>(null);
 	const busy = chat?.busy ?? false;
 	const ready = chat?.info.status === "ready";
+	const rewinding = Boolean(chat?.rewindPending || chat?.rewindReloading || chat?.rewindHistoryError);
 
 	// Extensions can push text into the editor (`set_editor_text`).
 	useEffect(() => {
 		if (chat?.editorInject && useChats.getState().chats[chatId]?.editorInject === chat.editorInject) {
-			const { text: injected, append } = chat.editorInject;
+			const { text: injected, append, images: restoredImages } = chat.editorInject;
 			setText(prev => (append && prev.trim() ? `${prev.trimEnd()}\n\n${injected}` : injected));
+			if (restoredImages) setImages(restoredImages);
 			ref.current?.focus();
 			if (useChats.getState().chats[chatId]?.editorInject === chat.editorInject) useChats.getState().patch(chatId, { editorInject: undefined });
 		}
@@ -86,16 +83,16 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 
 	const send = async (mode: "prompt" | "steer" | "followUp" = busy ? "steer" : "prompt") => {
 		const message = text.trim();
-		if (inFlight.current || (!message && images.length === 0) || !ready) return;
+		if (inFlight.current || (!message && images.length === 0) || !ready || rewinding) return;
+		const local = images.length === 0 || message === "/rewind" ? findLocalCommand(chatId, message) : undefined;
 		inFlight.current = true;
 		const submittedText = text;
 		const submittedImages = images;
 		setText("");
-		setImages([]);
+		if (!local) setImages([]);
 		setSending(true);
 		const payload = images.length > 0 ? { images } : {};
 		try {
-			const local = images.length === 0 ? findLocalCommand(chatId, message) : undefined;
 			if (local) {
 				await local();
 				return;
@@ -104,7 +101,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 			else await gateway.rpc(chatId, { type: "prompt", message, streamingBehavior: mode, ...payload });
 		} catch (error) {
 			setText(current => (current ? `${submittedText}\n${current}` : submittedText));
-			setImages(current => [...submittedImages, ...current]);
+			if (!local) setImages(current => [...submittedImages, ...current]);
 			useChats.getState().apply(chatId, { type: "notice", level: "error", message: String((error as Error).message) });
 		} finally {
 			inFlight.current = false;
@@ -198,11 +195,13 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 					rows={1}
 					value={text}
 					disabled={!ready}
+					readOnly={rewinding}
 					placeholder={
 						!ready ? "Starting omp…" : busy ? "Steer the agent (Enter) · queue a follow-up (Alt+Enter) · Esc to stop" : "Type your message… (/ for commands)"
 					}
 					onChange={e => setText(e.target.value)}
 					onPaste={async e => {
+						if (rewinding) return;
 						const files = [...e.clipboardData.files].filter(f => f.type.startsWith("image/"));
 						if (files.length === 0) return;
 						e.preventDefault();
@@ -245,6 +244,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 					<input
 						type="file"
 						accept="image/*"
+						disabled={rewinding}
 						multiple
 						hidden
 						onChange={async e => {
@@ -263,7 +263,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 				<button
 					type="button"
 					className="gy-btn mb-0.5"
-					disabled={!ready || sending || (!text.trim() && images.length === 0)}
+					disabled={!ready || rewinding || sending || (!text.trim() && images.length === 0)}
 					onClick={() => void send()}
 					data-jump="send"
 				>

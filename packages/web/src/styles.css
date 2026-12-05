@@ -1241,6 +1241,25 @@ select.gy-input {
 	color: var(--info);
 	text-decoration: underline;
 }
+.gy-card-head:has(.gy-rewind) {
+	flex-wrap: wrap;
+}
+.gy-card-head:has(.gy-rewind) .gy-card-label {
+	min-width: min(100%, 98px);
+	min-height: 27px;
+}
+.gy-card-meta:has(.gy-rewind) {
+	margin-left: auto;
+	max-width: 100%;
+	min-height: 27px;
+	flex-wrap: wrap;
+	justify-content: end;
+}
+.gy-card-meta .gy-rewind:disabled {
+	color: var(--muted);
+	cursor: default;
+	text-decoration: none;
+}
 .gy-card-body {
 	padding: 12px 14px;
 }

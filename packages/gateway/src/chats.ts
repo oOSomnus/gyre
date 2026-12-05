@@ -51,6 +51,8 @@ export class Chat {
 	 */
 	readonly subagentLevels = new Map<Subscriber, SubagentLevel>();
 	busy = false;
+	rewinding = false;
+	rpcWrites = 0;
 	reapTimer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(
@@ -241,9 +243,11 @@ export class ChatManager {
 	async restart(chatId: string): Promise<Chat | undefined> {
 		const chat = this.chats.get(chatId);
 		if (!chat) return undefined;
+		if (chat.rewinding) throw new Error("Wait for Rewind to finish before restarting this chat.");
 		const state = await chat.process.call<{ sessionFile?: string }>({ type: "get_state" }).catch(() => undefined);
 		// Closed or replaced while reading state: never reopen or touch the replacement.
 		if (this.chats.get(chatId) !== chat) return this.chats.get(chatId);
+		if (chat.rewinding) throw new Error("Wait for Rewind to finish before restarting this chat.");
 		if (state) chat.info.sessionPath = state.sessionFile;
 		const { projectId, cwd, sessionPath } = chat.info;
 		await this.close(chatId);

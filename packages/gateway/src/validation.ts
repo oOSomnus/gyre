@@ -19,6 +19,8 @@ export function validClientMessage(v: unknown): v is ClientMessage {
 			return strings("chatId");
 		case "rpc":
 			return strings("reqId", "chatId") && record(v.command) && text(v.command.type) && (v.timeoutMs === undefined || (finite(v.timeoutMs) && v.timeoutMs > 0));
+		case "rewind_chat":
+			return strings("reqId", "chatId", "sessionPath", "leafId", "entryId");
 		case "ui_response":
 			return strings("chatId") && record(v.response) && text(v.response.id);
 		case "pty_open":

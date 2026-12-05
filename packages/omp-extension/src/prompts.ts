@@ -1,7 +1,8 @@
 /**
  * Plan-mode prompts. Adapted from omp's own `prompts/system/plan-mode-active.md`
- * and `plan-mode-approved.md` (omp 19.1.0), with the native `propose` tool
- * replaced by this extension's `submit_plan`. Keep in sync when bumping omp;
+ * and `plan-mode-approved.md` (checked against omp 19.4.4, whose Jinja templates
+ * carry the same text as 19.1.0's Handlebars ones), with the native `propose`
+ * tool replaced by this extension's `submit_plan`. Keep in sync when bumping omp;
  * `test/contract.test.ts` fails if the native templates change shape.
  */
 

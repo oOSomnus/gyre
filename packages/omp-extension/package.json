@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@gyre/protocol": "workspace:*",
-    "@oh-my-pi/pi-coding-agent": "19.1.0",
+    "@oh-my-pi/pi-coding-agent": "19.4.4",
     "@types/bun": "latest",
     "typescript": "^5.9.0"
   }

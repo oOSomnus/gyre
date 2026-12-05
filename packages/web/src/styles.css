@@ -1244,6 +1244,42 @@ select.gy-input {
 .gy-card-body {
 	padding: 12px 14px;
 }
+/* omp ask forms: <booldeck> cards and pictures (lib/ask-form.ts). */
+.gy-deck {
+	display: grid;
+	gap: 8px;
+}
+.gy-deck-card {
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	padding: 8px 10px;
+	display: grid;
+	gap: 6px;
+}
+.gy-deck-options {
+	display: flex;
+	gap: 12px;
+	font-size: 12.5px;
+}
+.gy-deck-option {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	cursor: pointer;
+}
+.gy-deck-option.skip {
+	color: var(--muted);
+}
+.gy-form-img {
+	max-width: 100%;
+	max-height: 320px;
+	border-radius: 4px;
+}
+.gy-form-alt,
+.gy-form-placeholder {
+	color: var(--muted);
+	font-style: italic;
+}
 .gy-card.user {
 	--card-tint: var(--tint-user);
 }

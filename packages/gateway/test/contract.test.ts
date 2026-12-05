@@ -218,6 +218,20 @@ describe("extension UI request methods (pinned omp source)", () => {
 		// And Gyre does not classify methods omp no longer sends.
 		expect([...UI_DIALOG_METHODS, ...UI_PRESENTATION_METHODS, UI_CANCEL_METHOD].sort()).toEqual(methods);
 	});
+
+	test("the ask tool's form markup Gyre renders is still the documented one", async () => {
+		// Gyre's form card (web/src/lib/ask-form.ts) understands <booldeck>/<card name> decks,
+		// <pre class="mermaid"> diagrams and <img> pictures. A change here must be mirrored there.
+		const rel = "@oh-my-pi/pi-coding-agent/src/prompts/tools/ask.md";
+		const path = join(import.meta.dir, "../node_modules", rel);
+		const alt = join(import.meta.dir, "../../../node_modules", rel);
+		const text = await Bun.file((await Bun.file(path).exists()) ? path : alt).text();
+		expect(text).toContain("<booldeck");
+		expect(text).toContain('<card name="');
+		expect(text).toContain('yes="');
+		expect(text).toContain('<pre class="mermaid">');
+		expect(text).toContain("<img");
+	});
 });
 
 describe.skipIf(!version)("Git pane: omp's commit-message generator", () => {

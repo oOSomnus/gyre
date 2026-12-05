@@ -91,6 +91,7 @@ Discover commands through `get_available_commands` and `available_commands_updat
 |---|---|
 | RPC framing, state, model picker, command discovery and replies, dialogs, session listing | [Gateway contract tests](../packages/gateway/test/contract.test.ts) and [browser smoke test](../packages/e2e/run.ts) |
 | Tool result details and sub-agent event/history payloads | [Tool renderers](../packages/web/src/tools/registry.tsx), [sub-agent transcript tests](../packages/web/test/subagent-transcript.test.ts), [gateway tests](../packages/gateway/test/gateway.test.ts) |
+| `ask` form markup: `<booldeck>` yes/no cards, `<pre class="mermaid">` diagrams and `<img>` pictures | [Form module](../packages/web/src/lib/ask-form.ts), [form tests](../packages/web/test/ask-form.test.ts) and [gateway contract tests](../packages/gateway/test/contract.test.ts) |
 | omp config output, hook loading and Git commit-generator flags | [Gateway contract tests](../packages/gateway/test/contract.test.ts) |
 | Plan APIs and Plannotator's event bus | [Extension tests](../packages/omp-extension/test/extension.test.ts) and [gateway contract tests](../packages/gateway/test/contract.test.ts) |
 | Job snapshot payload and turn lifecycle | [Job tests](../packages/omp-extension/test/jobs.test.ts), [turn tests](../packages/omp-extension/test/turns.test.ts) and [gateway contract tests](../packages/gateway/test/contract.test.ts) |

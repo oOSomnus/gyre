@@ -172,28 +172,37 @@ export const CodeBlock = memo(function CodeBlock({ code, lang }: { code: string;
 });
 
 let mermaidSeq = 0;
+
+/**
+ * Render a Mermaid diagram into `target` (strict security level, current theme).
+ * `done(ok, error)` reports the outcome; the returned function cancels a pending render.
+ */
+export function renderMermaid(target: HTMLElement, code: string, done?: (ok: boolean, error?: string) => void, theme = useApp.getState().theme): () => void {
+	let cancelled = false;
+	void import("mermaid").then(async ({ default: mermaid }) => {
+		mermaid.initialize({ startOnLoad: false, theme: THEMES[theme].scheme === "light" ? "default" : "dark", securityLevel: "strict" });
+		try {
+			const { svg } = await mermaid.render(`gy-mermaid-${++mermaidSeq}`, code);
+			if (cancelled) return;
+			target.innerHTML = svg;
+			done?.(true);
+		} catch (e) {
+			if (!cancelled) done?.(false, String(e));
+		}
+	});
+	return () => {
+		cancelled = true;
+	};
+}
+
 function MermaidBlock({ code }: { code: string }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const theme = useApp(s => s.theme);
 	const [error, setError] = useState<string | null>(null);
 	useEffect(() => {
-		let cancelled = false;
 		setError(null);
-		void import("mermaid").then(async ({ default: mermaid }) => {
-			mermaid.initialize({ startOnLoad: false, theme: THEMES[theme].scheme === "light" ? "default" : "dark", securityLevel: "strict" });
-			try {
-				const { svg } = await mermaid.render(`gy-mermaid-${++mermaidSeq}`, code);
-				if (!cancelled && ref.current) {
-					ref.current.innerHTML = svg;
-					setError(null);
-				}
-			} catch (e) {
-				if (!cancelled) setError(String(e));
-			}
-		});
-		return () => {
-			cancelled = true;
-		};
+		if (!ref.current) return;
+		return renderMermaid(ref.current, code, (ok, message) => setError(ok ? null : (message ?? "error")), theme);
 	}, [code, theme]);
 	return (
 		<div className="gy-code">

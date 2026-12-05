@@ -7,11 +7,12 @@ import { OmpSetupGuide } from "../shell/OmpSetup";
 import { stripAnsi } from "../lib/omp";
 import { useApp } from "../store/app";
 import { attachPane } from "../store/chat-lifecycle";
-import { useChats } from "../store/chats";
+import { loadRewoundHistory, useChats } from "../store/chats";
 import { PlanBanner } from "./Cards";
 import { ChatStrip } from "./ChatStrip";
 import { Composer } from "./Composer";
 import { DialogCard } from "./DialogCard";
+import { RewindPicker } from "./RewindPicker";
 import { LatestButton, TranscriptItems, useStickToBottom, visibleTranscriptItems } from "./Transcript";
 import { Gyroscope } from "../shell/Gyroscope";
 
@@ -30,6 +31,11 @@ export function ChatPane({ pane, focused }: { pane: PaneSpec; focused: boolean }
 	useEffect(() => {
 		if (chat?.info.sessionPath && chat.info.sessionPath !== pane.sessionPath) updatePane(pane.id, { sessionPath: chat.info.sessionPath });
 	}, [chat?.info.sessionPath, pane.id, pane.sessionPath, updatePane]);
+
+	const rewindRevision = chat?.info.rewindRevision;
+	useEffect(() => {
+		if (rewindRevision) toLatest();
+	}, [rewindRevision, toLatest]);
 
 	if (!pane.projectId)
 		return (
@@ -65,6 +71,7 @@ export function ChatPane({ pane, focused }: { pane: PaneSpec; focused: boolean }
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
+			{chat.rewindPickerOpen && <RewindPicker chatId={pane.id} />}
 			<div ref={scroller} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto px-2 py-2" style={{ background: "var(--panel)" }}>
 				<div className="mx-auto flex max-w-[1080px] flex-col gap-2.5">
 					{chat.info.status === "starting" && (
@@ -75,6 +82,18 @@ export function ChatPane({ pane, focused }: { pane: PaneSpec; focused: boolean }
 					{chat.info.status === "ready" && chat.historyLoaded && !visibleItems.some(i => i.kind === "message" || i.kind === "command_output") && (
 						<EmptyChat chatId={pane.id} />
 					)}
+					{chat.info.status === "ready" && (chat.rewindReloading || chat.rewindHistoryError) ? (
+						chat.rewindHistoryError ? (
+							<div role="alert" className="flex flex-wrap items-center gap-2 text-[12.5px]" style={{ color: "var(--err)" }}>
+								{chat.rewindHistoryError}
+								<button type="button" className="gy-btn" onClick={() => void loadRewoundHistory(pane.id)}>Retry loading history</button>
+							</div>
+						) : (
+							<div role="status" className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted)" }}>
+								<Loader2 size={14} className="animate-spin" /> Loading rewound conversation…
+							</div>
+						)
+					) : null}
 					<TranscriptItems items={visibleItems} toolExec={chat.toolExec} toolResults={chat.toolResults} chatId={pane.id} />
 					<PlanBanner chatId={pane.id} />
 					{chat.pendingUi.map(request => (

@@ -1,5 +1,5 @@
 /** WebSocket + HTTP client for the Gyre gateway. */
-import type { ClientMessage, OmpCommand, OmpUiResponse, ServerMessage } from "@gyre/protocol";
+import type { ClientMessage, OmpCommand, OmpUiResponse, RewindResult, RewindTarget, ServerMessage } from "@gyre/protocol";
 import { useSyncExternalStore } from "react";
 
 declare global {
@@ -192,6 +192,10 @@ class GatewayClient {
 
 	rpc<T = unknown>(chatId: string, command: OmpCommand, timeoutMs?: number): Promise<T> {
 		return this.request<T>(reqId => ({ t: "rpc", reqId, chatId, command, timeoutMs }));
+	}
+
+	rewindChat(chatId: string, target: RewindTarget): Promise<RewindResult> {
+		return this.request(reqId => ({ t: "rewind_chat", reqId, chatId, ...target }));
 	}
 
 	respondUi(chatId: string, response: OmpUiResponse): void {

@@ -17,6 +17,7 @@ import type { ServerWebSocket } from "bun";
 import { ChatManager, type ChatManagerOptions, isSubagentLevel, type Subscriber } from "./chats";
 import { Store, WorkspaceConflictError } from "./db";
 import { validWorkspace, validClientMessage } from "./validation";
+import { rewindChat } from "./rewind";
 import { isContained, openContained } from "./contained-file";
 import { closeSync, fstatSync } from "node:fs";
 import { realpath } from "node:fs/promises";
@@ -783,8 +784,14 @@ export async function startGateway(config: GatewayConfig): Promise<Gateway> {
 					send({ t: "result", reqId: message.reqId, ok: false, error: "chat is not running", code: "chat_not_running" });
 					return;
 				}
+				const command = message.command;
+				const writes = !command.type.startsWith("get_") && command.type !== "set_subagent_subscription";
+				if (chat.rewinding && writes) {
+					send({ t: "result", reqId: message.reqId, ok: false, error: "A rewind is in progress.", code: "rewind_pending" });
+					return;
+				}
+				if (writes) chat.rpcWrites += 1;
 				try {
-					const command = message.command;
 					// Several UIs share one omp level: the gateway decides it from what each asked for.
 					const response =
 						command.type === "set_subagent_subscription" && isSubagentLevel(command.level)
@@ -803,6 +810,28 @@ export async function startGateway(config: GatewayConfig): Promise<Gateway> {
 						const state = await chat.process.call<{ sessionFile?: string }>({ type: "get_state" }).catch(() => undefined);
 						if (state) chat.setInfo({ sessionPath: state.sessionFile });
 					}
+				} catch (error) {
+					send({
+						t: "result",
+						reqId: message.reqId,
+						ok: false,
+						error: errorText(error),
+						code: error instanceof OmpCommandError ? error.code : undefined,
+					});
+				} finally {
+					if (writes) chat.rpcWrites -= 1;
+				}
+				return;
+			}
+			case "rewind_chat": {
+				const chat = chats.get(message.chatId);
+				if (!chat || chat.info.status !== "ready" || !chat.process.running) {
+					send({ t: "result", reqId: message.reqId, ok: false, error: "Chat is not running.", code: "chat_not_running" });
+					return;
+				}
+				try {
+					const data = await rewindChat(chat, message);
+					send({ t: "result", reqId: message.reqId, ok: true, data });
 				} catch (error) {
 					send({
 						t: "result",

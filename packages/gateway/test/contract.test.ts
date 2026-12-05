@@ -5,13 +5,16 @@
  * Skipped when omp is not installed.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isKnownUiMethod, UI_CANCEL_METHOD, UI_DIALOG_METHODS, UI_PRESENTATION_METHODS } from "@gyre/protocol";
 import { OmpProcess } from "../src/omp-process";
 import { detectOmpVersion } from "../src/server";
 import { listSessions } from "../src/sessions";
+import { rewindChat } from "../src/rewind";
+import { Chat } from "../src/chats";
+import { rewindEntries, rewindImage } from "./fixtures/rewind-history";
 
 const ompPath = process.env.OMP_PATH ?? "omp";
 const version = await detectOmpVersion(ompPath);
@@ -94,6 +97,65 @@ describe.skipIf(!version)(`omp ${version ?? "(missing)"} RPC contract`, () => {
 });
 
 const EXTENSION = join(import.meta.dir, "../../omp-extension/src/index.ts");
+
+describe.skipIf(!version)("Rewind session RPC contract", () => {
+	test("branches before prompts, forks through replies, and keeps the original session resumable", async () => {
+		const project = mkdtempSync(join(tmpdir(), "gyre-contract-rewind-"));
+		const sessionId = crypto.randomUUID();
+		const timestamp = new Date().toISOString();
+		const sessionPath = join(project, `${timestamp.replaceAll(":", "-")}_${sessionId}.jsonl`);
+		const process = new OmpProcess({ ompPath, cwd: project, args: ["--session-dir", project], onFrame: () => {}, onExit: () => {} });
+		const chat = new Chat({ chatId: "rewind", projectId: "test", cwd: project, status: "ready", sessionPath }, process);
+		const restore = async () => {
+			await process.call({ type: "switch_session", sessionPath });
+			chat.setInfo({ sessionPath });
+		};
+		const textHistory = async () => {
+			const data = await process.call<{ messages: Array<{ content?: Array<{ text?: string }> }> }>({ type: "get_messages" });
+			return data.messages.map(message => message.content?.[0]?.text);
+		};
+		const rewind = async (entryId: string) => {
+			const { leafId } = await process.call<{ leafId: string }>({ type: "get_entries" });
+			return rewindChat(chat, { sessionPath, entryId, leafId });
+		};
+		try {
+			await process.start();
+			const { model } = await process.call<{ model: { api: string; provider: string; id: string } }>({ type: "get_state" });
+			const assistant = {
+				api: model.api,
+				provider: model.provider,
+				model: model.id,
+				stopReason: "stop",
+				usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+			};
+			const rows = [
+				{ type: "session", version: 3, id: sessionId, cwd: project, timestamp },
+				...rewindEntries.map(entry => ({
+					...entry,
+					timestamp,
+					message: entry.message.role === "assistant" ? { ...entry.message, ...assistant } : entry.message,
+				})),
+			];
+			await Bun.write(sessionPath, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
+			await restore();
+			expect(await rewind("second-prompt")).toEqual({ outcome: "rewound", draft: { text: "Second prompt", images: [rewindImage] } });
+			expect(await textHistory()).toEqual(["First prompt", "First reply"]);
+			expect(chat.info.sessionPath).not.toBe(sessionPath);
+			await restore();
+			expect(await rewind("first-reply")).toMatchObject({ outcome: "rewound" });
+			expect(await textHistory()).toEqual(["First prompt", "First reply"]);
+			await restore();
+			expect(await rewind("first-prompt")).toEqual({ outcome: "rewound", draft: { text: "First prompt", images: [] } });
+			expect(await textHistory()).toEqual([]);
+			expect(await Bun.file(chat.info.sessionPath!).exists()).toBe(true);
+			await restore();
+			expect(await textHistory()).toEqual(["First prompt", "First reply", "Second prompt", "Second reply"]);
+		} finally {
+			await process.stop();
+			rmSync(project, { recursive: true, force: true });
+		}
+	}, 90_000);
+});
 
 describe.skipIf(!version)(`omp ${version ?? "(missing)"} + Gyre extension contract`, () => {
 	const frames: Array<{ type: string; [key: string]: unknown }> = [];

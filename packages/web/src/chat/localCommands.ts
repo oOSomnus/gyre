@@ -11,6 +11,7 @@ import { gateway } from "../lib/gateway";
 import type { SlashCommand } from "../lib/omp";
 import { openChatPane, openGitPane, useApp } from "../store/app";
 import { startFreshSession, useChats } from "../store/chats";
+import { openRewindPicker } from "../store/rewind";
 
 interface LocalCommand extends SlashCommand {
 	run(chatId: string, args: string): Promise<void> | void;
@@ -52,6 +53,15 @@ const LOCAL_COMMANDS: LocalCommand[] = [
 		run: chatId => {
 			const projectId = useChats.getState().chats[chatId]?.info.projectId;
 			useApp.getState().addPane({ kind: "sessions", projectId });
+		},
+	},
+	{
+		name: "rewind",
+		description: "Continue from a saved message in this pane",
+		source: "gyre",
+		run: (chatId, args) => {
+			if (args) notice(chatId, "warning", "Enter /rewind to open the message picker.");
+			else openRewindPicker(chatId);
 		},
 	},
 	{

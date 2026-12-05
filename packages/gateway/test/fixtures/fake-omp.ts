@@ -5,6 +5,7 @@
  * request/response correlation, a streamed turn and a UI dialog round trip.
  */
 import { RpcFrameEncoder } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-frame";
+import { activeBranch, type RewindHistory } from "@gyre/protocol";
 
 // One-shot CLI subcommands the gateway runs (`omp models --json` for the setup check).
 if (process.argv[2] === "models") {
@@ -21,10 +22,16 @@ const fail = (id: unknown, command: string, error: string, code?: string) => wri
 let sessionFile = "/tmp/fake-session.jsonl";
 let subagentLevel = "off";
 let pendingUi: ((response: Record<string, unknown>) => void) | null = null;
+let turnRunning = false;
+
+type SavedHistory = RewindHistory<{ role: string; content: Array<{ type: string; text?: string }> }> & { cancelRewind?: boolean };
+const savedHistory = async (): Promise<SavedHistory> =>
+	Bun.file(sessionFile).json().catch(() => ({ entries: [], leafId: null }));
 
 write({ type: "ready", protocolVersion: 1, supportedProtocolVersions: [1, 2], maxFrameBytes: 1048576 });
 
 async function runTurn(id: unknown) {
+	turnRunning = true;
 	respond(id, "prompt", { agentInvoked: true });
 	write({ type: "agent_start" });
 	write({ type: "message_start", messageId: "u1", message: { role: "user", content: "hi", timestamp: Date.now() } });
@@ -40,6 +47,7 @@ async function runTurn(id: unknown) {
 	write({ type: "notice", level: "info", message: `picked=${String(answer.value)}` });
 	write({ type: "agent_end", messages: [] });
 	write({ type: "prompt_result", id, agentInvoked: true, status: "completed", sessionSettled: true });
+	turnRunning = false;
 	write({ type: "session_settled" });
 }
 
@@ -64,8 +72,37 @@ for await (const chunk of Bun.stdin.stream()) {
 				break;
 			case "get_state":
 				if (process.env.FAKE_EXIT_DURING_STATE === "1") process.exit(1);
-				respond(cmd.id, "get_state", { model: { id: "fake", provider: "test" }, sessionId: "s1", sessionFile, isStreaming: false });
+				respond(cmd.id, "get_state", { model: { id: "fake", provider: "test" }, sessionId: "s1", sessionFile, isStreaming: turnRunning, isSettled: !turnRunning });
 				break;
+			case "get_entries":
+				respond(cmd.id, "get_entries", await savedHistory());
+				break;
+			case "get_messages": {
+				const messages = activeBranch(await savedHistory()).flatMap(entry => entry.message ? [entry.message] : []);
+				respond(cmd.id, "get_messages", { messages });
+				break;
+			}
+			case "branch":
+			case "fork": {
+				const history = await savedHistory();
+				const branch = activeBranch(history);
+				const target = branch.findIndex(entry => entry.id === cmd.entryId);
+				if (target < 0 || !branch[target]?.message) {
+					fail(cmd.id, cmd.type, "Invalid entry ID", "entry_not_found");
+					break;
+				}
+				if (history.cancelRewind) {
+					respond(cmd.id, cmd.type, { cancelled: true });
+					break;
+				}
+				const entries = branch.slice(0, target + (cmd.type === "fork" ? 1 : 0));
+				const nextPath = `${sessionFile}-${crypto.randomUUID()}`;
+				await Bun.write(nextPath, JSON.stringify({ entries, leafId: entries.at(-1)?.id ?? null }));
+				sessionFile = nextPath;
+				const text = branch[target].message.content.filter(block => block.type === "text").map(block => block.text).join("");
+				respond(cmd.id, cmd.type, { cancelled: false, ...(cmd.type === "branch" ? { text } : {}) });
+				break;
+			}
 			case "get_available_commands":
 				respond(cmd.id, "get_available_commands", { commands: [{ name: "hello", source: "builtin" }] });
 				break;
@@ -73,6 +110,13 @@ for await (const chunk of Bun.stdin.stream()) {
 				sessionFile = String(cmd.sessionPath);
 				respond(cmd.id, "switch_session", { cancelled: false });
 				break;
+			case "new_session": {
+				const nextPath = `${sessionFile}-${crypto.randomUUID()}`;
+				await Bun.write(nextPath, JSON.stringify({ entries: [], leafId: null }));
+				sessionFile = nextPath;
+				respond(cmd.id, "new_session", { cancelled: false });
+				break;
+			}
 			case "get_env":
 				respond(cmd.id, "get_env", {
 					planPrefs: process.env.GYRE_PLAN_PREFS,

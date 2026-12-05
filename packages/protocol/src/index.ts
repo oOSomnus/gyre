@@ -7,6 +7,8 @@
  * the UI without gateway changes.
  */
 
+import type { RewindTarget } from "./rewind";
+
 /** Any omp RPC command body (`{ type: "...", ... }`), without the `id`. */
 export type OmpCommand = { type: string; [key: string]: unknown };
 
@@ -36,6 +38,8 @@ export interface ChatInfo {
 	startedAt?: number;
 	/** Unique identity of the current omp process. */
 	generation?: string;
+	/** Incremented when Rewind replaces the active transcript in this process. */
+	rewindRevision?: number;
 	/** Number of connected UI subscribers. */
 	subscribers?: number;
 }
@@ -61,6 +65,7 @@ export type ClientMessage =
 	| { t: "close_chat"; chatId: string }
 	| { t: "subscribe"; chatId: string }
 	| { t: "rpc"; reqId: string; chatId: string; command: OmpCommand; timeoutMs?: number }
+	| ({ t: "rewind_chat"; reqId: string; chatId: string } & RewindTarget)
 	| { t: "ui_response"; chatId: string; response: OmpUiResponse }
 	/** Open or reattach to the terminal identified by `key` (the pane id). Reattach replays scrollback. */
 	| { t: "pty_open"; reqId: string; projectId: string; cols: number; rows: number; key?: string }
@@ -357,6 +362,7 @@ export const PLAN_WIDGET_KEY = "gyre.plan";
 export const GATEWAY_VERSION = "0.2.0";
 
 export * from "./ui-requests";
+export * from "./rewind";
 
 /** omp hook modules: `<agentDir>/hooks/{pre,post}/` (user) and `<project>/.omp/hooks/{pre,post}/` (project). */
 export type HookPhase = "pre" | "post";

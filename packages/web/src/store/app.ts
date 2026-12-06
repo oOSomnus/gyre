@@ -10,6 +10,8 @@
  */
 import type { FloatRect, LayoutNode, PaneKind, PaneSpec, Project, Workspace } from "@gyre/protocol";
 import { create } from "zustand";
+import { readBrowserStorage, writeBrowserStorage } from "../lib/browser-storage";
+import { applyFontSize, FONT_SIZE_KEY, isFontSize, readFontSize } from "../lib/font-size";
 import { api, GatewayError } from "../lib/gateway";
 import { closePaneResources } from "./actions";
 import { DEFAULT_THEME, isThemeId, type ThemeId } from "../lib/themes";
@@ -45,6 +47,7 @@ interface AppStore {
 	workspaces: Workspace[];
 	activeWorkspaceId: string | null;
 	theme: Theme;
+	fontSize: number;
 	jumpMode: boolean;
 	kbdMode: boolean;
 	paletteOpen: boolean;
@@ -91,6 +94,7 @@ interface AppStore {
 	revealPane(paneId: string): boolean;
 
 	setTheme(theme: Theme): void;
+	setFontSize(size: number): void;
 	setJumpMode(on: boolean): void;
 	setKbdMode(on: boolean): void;
 	openPalette(query?: string, scope?: PaletteScope): void;
@@ -308,20 +312,12 @@ async function flushWorkspace(id: string): Promise<void> {
 }
 
 function readModelPickerView(): ModelPickerView {
-	try {
-		return localStorage.getItem("gyre.modelPickerView") === "roles" ? "roles" : "models";
-	} catch {
-		return "models";
-	}
+	return readBrowserStorage("gyre.modelPickerView") === "roles" ? "roles" : "models";
 }
 
 export function readTheme(): Theme {
-	try {
-		const saved = localStorage.getItem("gyre.theme");
-		return isThemeId(saved) ? saved : DEFAULT_THEME;
-	} catch {
-		return DEFAULT_THEME;
-	}
+	const saved = readBrowserStorage("gyre.theme");
+	return isThemeId(saved) ? saved : DEFAULT_THEME;
 }
 
 function normalize(ws: Workspace): Workspace {
@@ -360,6 +356,7 @@ export const useApp = create<AppStore>((set, get) => {
 		workspaces: [],
 		activeWorkspaceId: null,
 		theme: readTheme(),
+		fontSize: readFontSize(),
 		jumpMode: false,
 		kbdMode: false,
 		paletteOpen: false,
@@ -381,7 +378,7 @@ export const useApp = create<AppStore>((set, get) => {
 				list = [first];
 				persist(first);
 			}
-			const remembered = localStorage.getItem("gyre.workspace");
+			const remembered = readBrowserStorage("gyre.workspace");
 			const active = list.find(ws => ws.id === remembered)?.id ?? list[0]?.id ?? null;
 			set({ projects, workspaces: list, activeWorkspaceId: active, loaded: true, addProjectOpen: projects.length === 0 });
 		},
@@ -417,13 +414,13 @@ export const useApp = create<AppStore>((set, get) => {
 		createWorkspace(name) {
 			const ws = newWorkspace(name);
 			set(state => ({ workspaces: [...state.workspaces, ws], activeWorkspaceId: ws.id, maximizedPaneId: null }));
-			localStorage.setItem("gyre.workspace", ws.id);
+			writeBrowserStorage("gyre.workspace", ws.id);
 			persist(ws);
 		},
 
 		switchWorkspace(id) {
 			set({ activeWorkspaceId: id, maximizedPaneId: null });
-			localStorage.setItem("gyre.workspace", id);
+			writeBrowserStorage("gyre.workspace", id);
 			// The grid size may differ from when this workspace was last laid out.
 			mutateActive(ws => ws);
 		},
@@ -697,9 +694,15 @@ export const useApp = create<AppStore>((set, get) => {
 		},
 
 		setTheme(theme) {
-			localStorage.setItem("gyre.theme", theme);
+			writeBrowserStorage("gyre.theme", theme);
 			document.documentElement.dataset.theme = theme;
 			set({ theme });
+		},
+		setFontSize(size) {
+			if (!isFontSize(size)) return;
+			applyFontSize(size);
+			set({ fontSize: size });
+			writeBrowserStorage(FONT_SIZE_KEY, String(size));
 		},
 		setJumpMode(on) {
 			set({ jumpMode: on, kbdMode: on ? false : get().kbdMode });
@@ -717,9 +720,7 @@ export const useApp = create<AppStore>((set, get) => {
 			set({ modelPickerChatId: chatId });
 		},
 		setModelPickerView(view) {
-			try {
-				localStorage.setItem("gyre.modelPickerView", view);
-			} catch {}
+			writeBrowserStorage("gyre.modelPickerView", view);
 			set({ modelPickerView: view });
 		},
 		setAddProjectOpen(open) {

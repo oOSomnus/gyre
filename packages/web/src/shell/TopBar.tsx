@@ -160,7 +160,7 @@ export function TopBar() {
 		// whatever the side controls hold.
 		<header className="gy-topbar relative grid h-[52px] shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3">
 			{/* left */}
-			<div className="flex min-w-0 items-center gap-2">
+			<div className="gy-topbar-side flex min-w-0 items-center gap-2">
 				<span className="hidden font-mono text-[12px] font-semibold tracking-[0.2em] uppercase md:inline" style={{ color: "var(--chrome-text)" }}>
 					Gyre
 				</span>
@@ -200,7 +200,7 @@ export function TopBar() {
 			/>
 
 			{/* right */}
-			<div className="flex min-w-0 items-center gap-2">
+			<div className="gy-topbar-side flex min-w-0 items-center gap-2">
 				<NotificationCenter onJumpToWaiting={jumpToWaiting} />
 				<button type="button" className="gy-chrome-icon shrink-0" title={`${subagents} sub-agent(s) running`} onClick={() => app.addPane({ kind: "tasks" })} data-jump="tasks">
 					<Bot size={14} />

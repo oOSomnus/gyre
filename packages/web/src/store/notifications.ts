@@ -5,6 +5,7 @@
  * a system notification.
  */
 import { create } from "zustand";
+import { readBrowserStorage, writeBrowserStorage } from "../lib/browser-storage";
 import { detectNotifications, hookTarget, type NotificationDraft } from "../lib/notifications";
 import { paneTitle } from "../shell/panes";
 import { openChatPane, openJobsPane, openOrRevealPane, useApp } from "./app";
@@ -22,7 +23,7 @@ export const MAX_NOTIFICATIONS = 200;
 
 function load(): Notification[] {
 	try {
-		const list = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]") as Notification[];
+		const list = JSON.parse(readBrowserStorage(STORAGE_KEY) ?? "[]") as Notification[];
 		return Array.isArray(list) ? list.slice(0, MAX_NOTIFICATIONS) : [];
 	} catch {
 		return [];
@@ -42,15 +43,13 @@ interface NotificationStore {
 }
 
 const save = (items: Notification[]) => {
-	try {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-	} catch {}
+	writeBrowserStorage(STORAGE_KEY, JSON.stringify(items));
 };
 
 export const useNotifications = create<NotificationStore>((set, get) => ({
 	items: load(),
 	open: false,
-	desktop: localStorage.getItem(SETTINGS_KEY) === "1",
+	desktop: readBrowserStorage(SETTINGS_KEY) === "1",
 	push(drafts) {
 		if (!drafts.length) return;
 		const known = new Set(get().items.map(n => n.key));
@@ -78,7 +77,7 @@ export const useNotifications = create<NotificationStore>((set, get) => ({
 	},
 	setOpen: open => set({ open }),
 	setDesktop(on) {
-		localStorage.setItem(SETTINGS_KEY, on ? "1" : "0");
+		writeBrowserStorage(SETTINGS_KEY, on ? "1" : "0");
 		set({ desktop: on });
 	},
 }));

@@ -7,6 +7,7 @@ import type { BrowseListing } from "@gyre/protocol";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowUp, Check, ChevronRight, Eye, EyeOff, Folder, FolderGit2, Home, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readBrowserStorage, writeBrowserStorage } from "../lib/browser-storage";
 import { api } from "../lib/gateway";
 import { baseName, crumbs, parentDir } from "../lib/paths";
 import { useApp } from "../store/app";
@@ -14,11 +15,7 @@ import { useApp } from "../store/app";
 const LAST_DIR_KEY = "gyre.addProject.lastDir";
 
 function readLastDir(): string | undefined {
-	try {
-		return localStorage.getItem(LAST_DIR_KEY) ?? undefined;
-	} catch {
-		return undefined;
-	}
+	return readBrowserStorage(LAST_DIR_KEY) ?? undefined;
 }
 
 export function AddProjectDialog() {
@@ -99,9 +96,7 @@ export function AddProjectDialog() {
 		setError(null);
 		try {
 			const project = await addProject(target, name.trim() || undefined);
-			try {
-				localStorage.setItem(LAST_DIR_KEY, parentDir(project.path));
-			} catch {}
+			writeBrowserStorage(LAST_DIR_KEY, parentDir(project.path));
 			setAddProjectOpen(false);
 			const ws = useApp.getState().activeWorkspace();
 			if (!ws?.layout) addPane({ kind: "chat", projectId: project.id });

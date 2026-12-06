@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { applyFontSize } from "./lib/font-size";
 import { gateway, token } from "./lib/gateway";
 import { wireOmpStatus } from "./lib/ompStatus";
 import { readTheme, useApp } from "./store/app";
@@ -20,8 +21,9 @@ function report(level: string, message: string) {
 window.addEventListener("error", e => report("error", `${e.message} @ ${e.filename}:${e.lineno}`));
 window.addEventListener("unhandledrejection", e => report("rejection", String((e.reason as Error)?.stack ?? e.reason)));
 
-// Apply the saved theme before the first render so there is no flash of the default.
+// Apply appearance preferences before the first render.
 document.documentElement.dataset.theme = readTheme();
+applyFontSize(useApp.getState().fontSize);
 wireChatStore({ accepts: chatLifecycle.accepts });
 wireOmpStatus();
 wireNotifications();

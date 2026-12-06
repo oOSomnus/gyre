@@ -123,7 +123,7 @@ export const UserCard = memo(function UserCard({ message, chatId, readOnly }: { 
 	return (
 		<div className="gy-card user">
 			<CardHead label={message.steering ? "User · steer" : "User"} meta={<MessageMeta chatId={readOnly ? undefined : chatId} message={message} text={text} />} />
-			<div className="gy-card-body">
+			<div className="gy-card-body gy-message-text">
 				<div className="whitespace-pre-wrap break-words">{text}</div>
 				{images.length > 0 && (
 					<div className="mt-2 flex flex-wrap gap-2">
@@ -259,7 +259,7 @@ export const AssistantMessage = memo(function AssistantMessage({
 									</span>
 								)}
 							</CardHead>
-							<div className="gy-card-body">
+							<div className="gy-card-body gy-message-text">
 								<Markdown text={text} streaming={streaming && i === blocks.length - 1} chatId={chatId} interactive={interactive} />
 							</div>
 						</div>

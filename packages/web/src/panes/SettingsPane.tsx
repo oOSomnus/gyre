@@ -69,7 +69,7 @@ export function SettingsPane({ pane }: { pane?: PaneSpec }) {
 	}, [pane?.section]);
 	return (
 		<div className="flex h-full min-h-0" style={{ background: "var(--panel)" }}>
-			<nav className="w-44 shrink-0 overflow-auto border-r py-1" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
+			<nav className="w-28 shrink-0 overflow-auto border-r py-1 sm:w-44" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
 				{SECTIONS.map(([id, label]) => (
 					<button
 						type="button"
@@ -158,23 +158,31 @@ function General() {
 			<Head>Visualizations</Head>
 			<Visualizations />
 			<Head>Theme</Head>
-			<div className="grid items-stretch gap-2 p-3" style={{ gridTemplateColumns: "auto minmax(0, 1fr) minmax(0, 1fr)" }}>
-				<span />
-				<span className={label} style={{ color: "var(--muted)" }}>
-					Light
-				</span>
-				<span className={label} style={{ color: "var(--muted)" }}>
-					Dark
-				</span>
-				{THEME_FAMILIES.map(family => (
-					<Fragment key={family.id}>
-						<span className={`${label} self-center pr-1 font-semibold`} style={{ color: "var(--text-dim)" }}>
-							{family.label}
-						</span>
-						<ThemeCard id={family.light} on={theme === family.light} onPick={setTheme} />
-						<ThemeCard id={family.dark} on={theme === family.dark} onPick={setTheme} />
-					</Fragment>
-				))}
+			<div className="@container">
+				<div className="grid grid-cols-2 items-stretch gap-2 p-3 @md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
+					<span className="hidden @md:block" />
+					<span className={label} style={{ color: "var(--muted)" }}>
+						Light
+					</span>
+					<span className={label} style={{ color: "var(--muted)" }}>
+						Dark
+					</span>
+					{THEME_FAMILIES.map(family =>
+						family.rows.map(([light, dark], row) => (
+							<Fragment key={light}>
+								{row === 0 ? (
+									<span className={`${label} col-span-2 self-center pr-1 font-semibold @md:col-span-1`} style={{ color: "var(--text-dim)" }}>
+										{family.label}
+									</span>
+								) : (
+									<span className="hidden @md:block" />
+								)}
+								<ThemeCard id={light} on={theme === light} onPick={setTheme} />
+								<ThemeCard id={dark} on={theme === dark} onPick={setTheme} />
+							</Fragment>
+						)),
+					)}
+				</div>
 			</div>
 		</>
 	);
@@ -186,18 +194,13 @@ function ThemeCard({ id, on, onPick }: { id: ThemeId; on: boolean; onPick: (id: 
 		<button
 			type="button"
 			data-testid={`theme-${id}`}
+			aria-label={meta.shortLabel ? meta.label : undefined}
 			aria-pressed={on}
 			onClick={() => onPick(id)}
-			className="flex flex-col items-start gap-2 p-3 text-left"
-			style={{
-				background: on ? "var(--choice-active)" : "var(--panel-2)",
-				border: `1px solid ${on ? "var(--border-strong)" : "var(--border)"}`,
-				borderRadius: "var(--radius)",
-				boxShadow: on ? "2px 2px 0 var(--border-strong)" : "none",
-			}}
+			className="gy-theme-card flex min-w-0 flex-col items-start gap-2 p-2 text-left @md:p-3"
 		>
 			<span className="flex w-full flex-wrap items-center justify-between gap-2">
-				<span className="font-mono text-[11px] font-semibold tracking-[0.14em] uppercase">{meta.label}</span>
+				<span className="font-mono text-[11px] font-semibold [overflow-wrap:anywhere] @md:tracking-[0.14em] @md:uppercase">{meta.shortLabel ?? meta.label}</span>
 				<ThemeSwatch theme={meta} />
 			</span>
 			<span className="text-[12px] leading-snug" style={{ color: "var(--text-dim)" }}>

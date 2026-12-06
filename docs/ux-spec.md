@@ -82,7 +82,7 @@ Choose **Float** in the pane menu, drag the title bar to move the pane and drag 
 
 ## Themes and visual state
 
-Choose a theme under **Settings → General**, from the workspace name menu or by searching `Theme:` in the palette. Each family has a light and dark theme. Gyre starts with Graphite and remembers your selection in the browser.
+Choose a theme under **Settings → General**, from the workspace name menu or by searching `Theme:` in the palette. Gyre starts with Graphite and remembers your selection in the browser.
 
 | Family | Light | Dark |
 |---|---|---|
@@ -90,10 +90,13 @@ Choose a theme under **Settings → General**, from the workspace name menu or b
 | Riso | Riso | Blacklight |
 | Phosphor | Greenbar | Phosphor |
 | Dune | Dune | Dusk |
+| OpenBridge | Bright, Day | Dusk, Night |
+
+The [OpenBridge themes](https://www.openbridge.no/) use flat panels and controls. The gyroscope uses each variant's instrument and warning colors.
 
 The gyroscope in the top bar drifts when idle, spins up during work and turns toward the viewer when a question or plan needs attention. It uses a still pose when reduced motion is enabled. Click it to open the palette. See [Gyroscope.tsx](../packages/web/src/shell/Gyroscope.tsx).
 
-Theme colors and pane styles are in [styles.css](../packages/web/src/styles.css). The [theme registry](../packages/web/src/lib/themes.tsx) provides the family pairs, swatches, terminal and graph colors, and the light/dark selection for renderers such as Monaco. The interface uses Space Grotesk and JetBrains Mono.
+Theme colors and pane styles are in [styles.css](../packages/web/src/styles.css) and [openbridge.css](../packages/web/src/openbridge.css). The [theme registry](../packages/web/src/lib/themes.tsx) provides the families, swatches, terminal and graph colors, and the light/dark selection for renderers such as Monaco. The interface uses Space Grotesk and JetBrains Mono.
 
 ## UI integration points
 

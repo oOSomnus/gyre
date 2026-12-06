@@ -2,33 +2,43 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildItems, newMotion, parseColor, stepMotion, targetColors, type GyroPalette, type GyroState } from "../src/lib/gyro";
-import { DEFAULT_THEME, isThemeId, THEME_FAMILIES, THEME_ORDER, THEMES } from "../src/lib/themes";
+import { DEFAULT_THEME, isThemeId, THEME_FAMILIES, THEME_ORDER, THEMES, type ThemeId } from "../src/lib/themes";
 
-const css = readFileSync(join(import.meta.dir, "../src/styles.css"), "utf8");
-function blockOf(id: string): string {
-	const start = css.indexOf(`[data-theme="${id}"] {`);
+const stylesheets = ["styles.css", "openbridge.css"].map(name => readFileSync(join(import.meta.dir, "../src", name), "utf8"));
+const css = stylesheets.join("\n");
+function cssBlock(selector: string): string {
+	const start = css.indexOf(`${selector} {`);
 	expect(start).toBeGreaterThanOrEqual(0);
 	return css.slice(start, css.indexOf("\n}", start));
 }
-function tokensOf(id: string): Set<string> {
+function blockOf(id: ThemeId): string {
+	const palette = cssBlock(`[data-theme="${id}"]`);
+	return THEMES[id].family === "openbridge" ? cssBlock('[data-theme^="openbridge-"]') + palette : palette;
+}
+function tokensOf(id: ThemeId): Set<string> {
 	return new Set([...blockOf(id).matchAll(/(--[a-z0-9-]+):/g)].map(m => m[1]!));
 }
 
 describe("themes", () => {
 	test("registry and ids", () => {
-		expect(THEME_ORDER).toEqual(["graphite", "carbon", "riso", "blacklight", "greenbar", "phosphor", "dune", "dusk"]);
-		expect(new Set(THEME_ORDER).size).toBe(Object.keys(THEMES).length);
+		expect(THEME_ORDER).toEqual([
+			"graphite", "carbon", "riso", "blacklight", "greenbar", "phosphor", "dune", "dusk",
+			"openbridge-bright", "openbridge-dusk", "openbridge-day", "openbridge-night",
+		]);
+		expect([...THEME_ORDER].sort()).toEqual(Object.keys(THEMES).sort());
 		expect(DEFAULT_THEME).toBe("graphite");
 		for (const id of THEME_ORDER) expect(isThemeId(id)).toBe(true);
 		for (const bad of ["paper", "night", "", null, 42]) expect(isThemeId(bad)).toBe(false);
 	});
 
-	test("every family is one light and one dark theme", () => {
+	test("each family row puts its light and dark variants in their matching columns", () => {
 		for (const family of THEME_FAMILIES) {
-			expect(THEMES[family.light].scheme).toBe("light");
-			expect(THEMES[family.dark].scheme).toBe("dark");
-			expect(THEMES[family.light].family).toBe(family.id);
-			expect(THEMES[family.dark].family).toBe(family.id);
+			for (const [light, dark] of family.rows) {
+				expect(THEMES[light].scheme).toBe("light");
+				expect(THEMES[dark].scheme).toBe("dark");
+				expect(THEMES[light].family).toBe(family.id);
+				expect(THEMES[dark].family).toBe(family.id);
+			}
 		}
 		for (const id of THEME_ORDER) expect(THEMES[id].id).toBe(id);
 	});
@@ -45,9 +55,32 @@ describe("themes", () => {
 	});
 
 	test("components use tokens, not literal colours", () => {
-		const components = css.slice(css.indexOf("@layer components"));
+		const components = stylesheets.map(sheet => sheet.slice(sheet.indexOf("@layer components"))).join("\n");
 		const literals = components.split("\n").filter(line => /#[0-9a-fA-F]{3,8}\b/.test(line) && !line.includes("#ffffff;"));
 		expect(literals).toEqual([]);
+	});
+
+	test("OpenBridge swatches, terminal and graph palettes match their CSS tokens", () => {
+		for (const id of THEME_ORDER.filter(id => THEMES[id].family === "openbridge")) {
+			const block = blockOf(id);
+			const valueOf = (name: string) => block.match(new RegExp(`--${name}: ([^;]+);`))?.[1];
+			for (const token of ["gy-metal", "gy-hi", "gy-work", "gy-alert"]) {
+				expect(valueOf(token)).toMatch(/^#[0-9a-f]{6}$/);
+			}
+			expect(valueOf("gy-steps")).toBe("0");
+			expect(THEMES[id].swatches).toEqual(["chrome", "panel", "accent", "gy-alert"].map(valueOf));
+			expect(THEMES[id].xterm.background).toBe(valueOf("terminal-bg"));
+			expect(THEMES[id].xterm.foreground).toBe(valueOf("chrome-text"));
+			expect(THEMES[id].xterm.cursor).toBe(valueOf("accent"));
+			expect(THEMES[id].graph).toEqual({
+				prompt: valueOf("tint-user"),
+				assistant: valueOf("tint-assistant"),
+				tool: valueOf("tint-tool"),
+				result: valueOf("tint-command"),
+				subagent: valueOf("tint-thinking"),
+				objective: valueOf("tint-safety"),
+			});
+		}
 	});
 });
 

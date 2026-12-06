@@ -175,7 +175,10 @@ await step("jump marks label actionable elements", async () => {
 	await page.keyboard.press("Escape");
 });
 
-const THEME_IDS = ["graphite", "carbon", "riso", "blacklight", "greenbar", "phosphor", "dune", "dusk"] as const;
+const THEME_IDS = [
+	"graphite", "carbon", "riso", "blacklight", "greenbar", "phosphor", "dune", "dusk",
+	"openbridge-bright", "openbridge-dusk", "openbridge-day", "openbridge-night",
+] as const;
 const LABELS: Record<(typeof THEME_IDS)[number], string> = {
 	graphite: "Graphite",
 	carbon: "Carbon",
@@ -185,6 +188,10 @@ const LABELS: Record<(typeof THEME_IDS)[number], string> = {
 	phosphor: "Phosphor",
 	dune: "Dune",
 	dusk: "Dusk",
+	"openbridge-bright": "OpenBridge Bright",
+	"openbridge-dusk": "OpenBridge Dusk",
+	"openbridge-day": "OpenBridge Day",
+	"openbridge-night": "OpenBridge Night",
 };
 
 await step("each theme applies (palette)", async () => {
@@ -201,12 +208,15 @@ await step("each theme applies (palette)", async () => {
 });
 
 await step("theme persists across reload", async () => {
-	await page.keyboard.press("Control+k");
-	await page.getByPlaceholder(/Type a command/).fill("Theme: Riso");
-	await page.keyboard.press("Enter");
-	await page.reload();
-	await page.locator("[data-composer]").first().waitFor({ timeout: 30_000 });
-	if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== "riso") throw new Error("theme not restored");
+	for (const id of ["riso", "openbridge-night"] as const) {
+		await page.keyboard.press("Control+k");
+		await page.getByPlaceholder(/Type a command/).fill(`Theme: ${LABELS[id]}`);
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, id, { timeout: 3000 });
+		await page.reload();
+		await page.locator("[data-composer]").first().waitFor({ timeout: 30_000 });
+		await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, id, { timeout: 3000 });
+	}
 	await page.keyboard.press("Control+k");
 	await page.getByPlaceholder(/Type a command/).fill("Theme: Graphite");
 	await page.keyboard.press("Enter");
@@ -216,6 +226,37 @@ await step("theme persists across reload", async () => {
 // ---------------------------------------------------------------- v0.2 features
 
 type Mc = { useApp: { getState(): any }; useChats: { getState(): any } };
+
+await step("OpenBridge is selectable from the workspace menu and narrow Settings pane", async () => {
+	const menu = page.locator('[data-jump="workspace-menu"]');
+	let settingsId: string | undefined;
+	try {
+		await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().setTheme("graphite"));
+		await menu.press("Enter");
+		await page.getByTestId("menu-theme-openbridge-night").waitFor();
+		await page.keyboard.press("End");
+		await page.getByTestId("menu-theme-openbridge-night").and(page.locator(":focus")).waitFor({ timeout: 3000 });
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => document.documentElement.dataset.theme === "openbridge-night", null, { timeout: 3000 });
+
+		await page.setViewportSize({ width: 390, height: 844 });
+		settingsId = await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().addPane({ kind: "settings", section: "general" }));
+		const day = page.getByTestId("theme-openbridge-day");
+		await day.click();
+		await page.waitForFunction(() => document.documentElement.dataset.theme === "openbridge-day", null, { timeout: 3000 });
+		if ((await day.getAttribute("aria-pressed")) !== "true") throw new Error("OpenBridge Day was not marked as selected");
+		await shot(page, "12-theme-openbridge-settings-mobile");
+	} finally {
+		await page.keyboard.press("Escape");
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.evaluate(id => {
+			const app = (window as unknown as { __gyre: Mc }).__gyre.useApp.getState();
+			if (id) app.closePane(id);
+			app.setTheme("graphite");
+		}, settingsId);
+	}
+});
+
 const chatIdOf = () =>
 	page.evaluate(() => {
 		const mc = (window as unknown as { __gyre: Mc }).__gyre;

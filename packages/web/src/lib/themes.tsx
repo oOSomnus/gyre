@@ -1,24 +1,58 @@
 /**
- * Gyre's themes. Colours for the DOM live in styles.css as per-theme tokens;
+ * Gyre's themes. Colours for the DOM live in CSS as per-theme tokens;
  * this registry holds what non-CSS consumers need (xterm, the graph minimap,
  * shiki/mermaid/Monaco light-or-dark choice) and what the pickers show.
  */
-export type ThemeId = "graphite" | "carbon" | "riso" | "blacklight" | "greenbar" | "phosphor" | "dune" | "dusk";
-export type ThemeFamilyId = "graphite" | "riso" | "phosphor" | "dune";
+import type { ITheme } from "@xterm/xterm";
+
+export type ThemeId =
+	| "graphite" | "carbon" | "riso" | "blacklight" | "greenbar" | "phosphor" | "dune" | "dusk"
+	| "openbridge-bright" | "openbridge-day" | "openbridge-dusk" | "openbridge-night";
+export type ThemeFamilyId = "graphite" | "riso" | "phosphor" | "dune" | "openbridge";
 
 export interface ThemeMeta {
 	id: ThemeId;
 	label: string;
-	/** The light/dark pair this theme belongs to. */
+	/** Label used when a picker already shows the family name. */
+	shortLabel?: string;
 	family: ThemeFamilyId;
 	description: string;
 	scheme: "light" | "dark";
 	/** Chrome, panel, accent, alert: shown in the pickers. */
 	swatches: [string, string, string, string];
-	xterm: { background: string; foreground: string; cursor: string; selectionBackground: string };
+	xterm: ITheme & { background: string; foreground: string; cursor: string; selectionBackground: string };
 	/** Fill colours for the event graph's minimap (a canvas, so it cannot read CSS variables). */
 	graph: Record<"prompt" | "assistant" | "tool" | "result" | "subagent" | "objective", string>;
 }
+
+const OPENBRIDGE_LIGHT_ANSI: ITheme = {
+	red: "#aa1825", brightRed: "#b92731",
+	green: "#276346", brightGreen: "#257355",
+	yellow: "#875214", brightYellow: "#89590c",
+	blue: "#2d548b", brightBlue: "#315f98",
+	magenta: "#654881", brightMagenta: "#78518d",
+	cyan: "#25616f", brightCyan: "#236977",
+	white: "#535353", brightWhite: "#1a1a1a",
+};
+
+const OPENBRIDGE_DUSK_ANSI: ITheme = {
+	red: "#ff827a", brightRed: "#ffa29a",
+	green: "#7ac89b", brightGreen: "#9bdbb0",
+	yellow: "#e4be76", brightYellow: "#f0d79a",
+	blue: "#84b3ef", brightBlue: "#b1d6ff",
+	magenta: "#c6a9e8", brightMagenta: "#ddc4f5",
+	cyan: "#85c9d4", brightCyan: "#a1dce2",
+};
+
+const OPENBRIDGE_NIGHT_ANSI: ITheme = {
+	red: "#d66a63", brightRed: "#ef7069",
+	green: "#7caf63", brightGreen: "#8abb70",
+	yellow: "#ba823d", brightYellow: "#eaa75e",
+	blue: "#7494b0", brightBlue: "#93a9be",
+	magenta: "#9e7bb7", brightMagenta: "#b296c9",
+	cyan: "#6ab4a4", brightCyan: "#8bc9bb",
+	white: "#c78842", brightWhite: "#eaa75e",
+};
 
 export const THEMES: Record<ThemeId, ThemeMeta> = {
 	graphite: {
@@ -101,24 +135,68 @@ export const THEMES: Record<ThemeId, ThemeMeta> = {
 		xterm: { background: "#0f1114", foreground: "#e3e0d4", cursor: "#f0c14b", selectionBackground: "#4fb9a855" },
 		graph: { prompt: "#5c4d1e", assistant: "#3a4049", tool: "#23504a", result: "#2c4434", subagent: "#24453d", objective: "#5a4a1c" },
 	},
+	"openbridge-bright": {
+		id: "openbridge-bright",
+		label: "OpenBridge Bright",
+		shortLabel: "Bright",
+		family: "openbridge",
+		description: "White surfaces and strong outlines for bright surroundings.",
+		scheme: "light",
+		swatches: ["#fcfcfc", "#ffffff", "#1d3c67", "#be4e00"],
+		xterm: { ...OPENBRIDGE_LIGHT_ANSI, background: "#fcfcfc", foreground: "#1a1a1a", cursor: "#1d3c67", selectionBackground: "#1d3c6733" },
+		graph: { prompt: "#dbe8f8", assistant: "#ececec", tool: "#d6e7ed", result: "#deede2", subagent: "#eae1f0", objective: "#ffdaaf" },
+	},
+	"openbridge-day": {
+		id: "openbridge-day",
+		label: "OpenBridge Day",
+		shortLabel: "Day",
+		family: "openbridge",
+		description: "Layered light grays with navy controls for daylight.",
+		scheme: "light",
+		swatches: ["#f0f0f0", "#f7f7f7", "#2d548b", "#be4e00"],
+		xterm: { ...OPENBRIDGE_LIGHT_ANSI, background: "#f7f7f7", foreground: "#1f1f1f", cursor: "#2d548b", selectionBackground: "#2d548b33" },
+		graph: { prompt: "#d6e4f5", assistant: "#e7e7e7", tool: "#d2e1e8", result: "#d8eadf", subagent: "#e6dced", objective: "#ffd4af" },
+	},
+	"openbridge-dusk": {
+		id: "openbridge-dusk",
+		label: "OpenBridge Dusk",
+		shortLabel: "Dusk",
+		family: "openbridge",
+		description: "Charcoal surfaces and soft blue controls for low light.",
+		scheme: "dark",
+		swatches: ["#2e2e2e", "#1f1f1f", "#84b3ef", "#ff963d"],
+		xterm: { ...OPENBRIDGE_DUSK_ANSI, background: "#1f1f1f", foreground: "#e9e9e9", cursor: "#84b3ef", selectionBackground: "#84b3ef40" },
+		graph: { prompt: "#2c3f57", assistant: "#383838", tool: "#284249", result: "#263f33", subagent: "#3d3150", objective: "#502b16" },
+	},
+	"openbridge-night": {
+		id: "openbridge-night",
+		label: "OpenBridge Night",
+		shortLabel: "Night",
+		family: "openbridge",
+		description: "Black surfaces with amber text and sea-green controls.",
+		scheme: "dark",
+		swatches: ["#14100b", "#000000", "#58c8a2", "#e67800"],
+		xterm: { ...OPENBRIDGE_NIGHT_ANSI, background: "#000000", foreground: "#eaa75e", cursor: "#58c8a2", selectionBackground: "#58c8a240" },
+		graph: { prompt: "#23251d", assistant: "#241a11", tool: "#10211a", result: "#192619", subagent: "#282033", objective: "#351400" },
+	},
 };
 
 export interface ThemeFamily {
 	id: ThemeFamilyId;
 	label: string;
-	light: ThemeId;
-	dark: ThemeId;
+	rows: readonly (readonly [light: ThemeId, dark: ThemeId])[];
 }
 
-/** Every theme comes in a light/dark pair; the pickers line them up by family. */
+/** Picker rows put light and dark variants in consistent columns. */
 export const THEME_FAMILIES: readonly ThemeFamily[] = [
-	{ id: "graphite", label: "Graphite", light: "graphite", dark: "carbon" },
-	{ id: "riso", label: "Riso", light: "riso", dark: "blacklight" },
-	{ id: "phosphor", label: "Phosphor", light: "greenbar", dark: "phosphor" },
-	{ id: "dune", label: "Dune", light: "dune", dark: "dusk" },
+	{ id: "graphite", label: "Graphite", rows: [["graphite", "carbon"]] },
+	{ id: "riso", label: "Riso", rows: [["riso", "blacklight"]] },
+	{ id: "phosphor", label: "Phosphor", rows: [["greenbar", "phosphor"]] },
+	{ id: "dune", label: "Dune", rows: [["dune", "dusk"]] },
+	{ id: "openbridge", label: "OpenBridge", rows: [["openbridge-bright", "openbridge-dusk"], ["openbridge-day", "openbridge-night"]] },
 ];
 
-export const THEME_ORDER: ThemeId[] = THEME_FAMILIES.flatMap(f => [f.light, f.dark]);
+export const THEME_ORDER: ThemeId[] = THEME_FAMILIES.flatMap(family => family.rows.flat());
 export const DEFAULT_THEME: ThemeId = "graphite";
 
 export function isThemeId(value: unknown): value is ThemeId {

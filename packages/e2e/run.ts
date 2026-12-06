@@ -231,6 +231,7 @@ await step("OpenBridge is selectable from the workspace menu and narrow Settings
 	const menu = page.locator('[data-jump="workspace-menu"]');
 	let settingsId: string | undefined;
 	try {
+		await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().setTheme("graphite"));
 		await menu.press("Enter");
 		await page.getByTestId("menu-theme-openbridge-night").waitFor();
 		await page.keyboard.press("End");

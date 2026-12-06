@@ -32,6 +32,7 @@ const OPENBRIDGE_LIGHT_ANSI: ITheme = {
 	blue: "#2d548b", brightBlue: "#315f98",
 	magenta: "#654881", brightMagenta: "#78518d",
 	cyan: "#25616f", brightCyan: "#236977",
+	white: "#535353", brightWhite: "#1a1a1a",
 };
 
 const OPENBRIDGE_DUSK_ANSI: ITheme = {

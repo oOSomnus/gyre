@@ -9,7 +9,7 @@
  */
 import "@openuidev/react-ui/components.css";
 import { type ActionEvent, type OpenUIError, type ParseResult, Renderer } from "@openuidev/react-lang";
-import { ThemeProvider } from "@openuidev/react-ui";
+import { defaultLightTheme, ThemeProvider } from "@openuidev/react-ui";
 import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { Code2, LayoutDashboard } from "lucide-react";
 import { Component, type ReactNode, useCallback, useState } from "react";
@@ -17,6 +17,12 @@ import { THEMES } from "../lib/themes";
 import { sendOpenUIAction } from "../store/actions";
 import { useApp } from "../store/app";
 import { CodeBlock, CopyButton } from "./Markdown";
+
+const typography = Object.fromEntries(
+	Object.entries(defaultLightTheme)
+		.filter(([key]) => key.startsWith("fontSize"))
+		.map(([key, value]) => [key, `calc(${value} * var(--gyre-font-scale))`]),
+);
 
 class RenderBoundary extends Component<{ children: ReactNode; fallback: (error: string) => ReactNode; resetKey: string }, { error: string | null; key: string }> {
 	state = { error: null as string | null, key: this.props.resetKey };
@@ -98,7 +104,7 @@ export default function OpenUIBlock({ code, chatId, streaming, interactive }: { 
 			) : (
 				<>
 					<div className="gy-openui p-3" style={failed ? { display: "none" } : undefined} data-interactive={interactive ? "true" : "false"}>
-						<ThemeProvider mode={THEMES[theme].scheme === "light" ? "light" : "dark"} cssSelector=".gy-openui">
+						<ThemeProvider mode={THEMES[theme].scheme === "light" ? "light" : "dark"} lightTheme={typography} cssSelector=".gy-openui">
 							<RenderBoundary resetKey={code} fallback={fallback}>
 								<Renderer response={code} library={openuiLibrary} isStreaming={!!streaming} onAction={onAction} onParseResult={onParseResult} onError={onError} />
 							</RenderBoundary>

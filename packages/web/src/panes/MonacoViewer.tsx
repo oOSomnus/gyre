@@ -33,6 +33,7 @@ export default function MonacoViewer({
 	onSave?: () => void;
 }) {
 	const theme = useApp(s => s.theme);
+	const fontSize = useApp(s => s.fontSize);
 	const saveRef = useRef(onSave);
 	saveRef.current = onSave;
 	return (
@@ -55,7 +56,7 @@ export default function MonacoViewer({
 				options={{
 					readOnly,
 					minimap: { enabled: false },
-					fontSize: 12.5,
+					fontSize,
 					fontFamily: "JetBrains Mono, IBM Plex Mono, ui-monospace, monospace",
 					scrollBeyondLastLine: false,
 					renderLineHighlight: readOnly ? "none" : "line",

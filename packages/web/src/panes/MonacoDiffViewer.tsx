@@ -47,6 +47,7 @@ export default function MonacoDiffViewer({
 	onLineClick?: (line: number) => void;
 }) {
 	const theme = useApp(s => s.theme);
+	const fontSize = useApp(s => s.fontSize);
 	const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
 	const lineClickRef = useRef(onLineClick);
 	lineClickRef.current = onLineClick;
@@ -103,7 +104,7 @@ export default function MonacoDiffViewer({
 				renderSideBySide: !inline,
 				useInlineViewWhenSpaceIsLimited: true,
 				minimap: { enabled: false },
-				fontSize: 12.5,
+				fontSize,
 				fontFamily: "JetBrains Mono, IBM Plex Mono, ui-monospace, monospace",
 				scrollBeyondLastLine: false,
 				renderLineHighlight: "none",

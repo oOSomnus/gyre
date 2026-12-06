@@ -38,7 +38,7 @@ export function MessagePane({ pane }: { pane: PaneSpec }) {
 					<div className="text-[12px]" style={{ color: "var(--text-dim)" }}>
 						Edit the reply, then send it back. The agent treats your version as authoritative.
 					</div>
-					<textarea className="gy-input min-h-0 flex-1 py-2 font-mono text-[12.5px]" value={draft} onChange={e => setDraft(e.target.value)} data-testid="review-editor" />
+					<textarea className="gy-input gy-message-text min-h-0 flex-1 py-2 font-mono" value={draft} onChange={e => setDraft(e.target.value)} data-testid="review-editor" />
 					<div className="flex items-center gap-2">
 						<span className="flex-1 text-[12px]" style={{ color: state.startsWith("err:") ? "var(--err)" : "var(--muted)" }}>
 							{state === "sent" ? "Sent to the agent." : state.startsWith("err:") ? state.slice(4) : ""}
@@ -62,7 +62,7 @@ export function MessagePane({ pane }: { pane: PaneSpec }) {
 			) : (
 				<div className="min-h-0 flex-1 overflow-auto p-4">
 					<div className="gy-card">
-						<div className="gy-card-body">
+						<div className="gy-card-body gy-message-text">
 							<Markdown text={snap.text} chatId={pane.chatId} />
 						</div>
 					</div>

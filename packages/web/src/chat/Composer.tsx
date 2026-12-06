@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PromptImage } from "@gyre/protocol";
 import { gateway } from "../lib/gateway";
 import type { SlashCommand } from "../lib/omp";
+import { useApp } from "../store/app";
 import { useChats } from "../store/chats";
 import { findLocalCommand, localCommands } from "./localCommands";
 
@@ -41,6 +42,7 @@ function matchCommands(commands: SlashCommand[], query: string): SlashCommand[] 
 
 export function Composer({ chatId, focused }: { chatId: string; focused: boolean }) {
 	const chat = useChats(s => s.chats[chatId]);
+	const fontSize = useApp(s => s.fontSize);
 	const [text, setText] = useState("");
 	const [images, setImages] = useState<PromptImage[]>([]);
 	const imageDraft = useRef(0);
@@ -76,7 +78,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 		if (!el) return;
 		el.style.height = "auto";
 		el.style.height = `${Math.min(260, el.scrollHeight)}px`;
-	}, [text]);
+	}, [text, fontSize]);
 
 	const slashQuery = /^\/([^\s]*)$/.exec(text)?.[1];
 	const suggestions = useMemo(
@@ -246,7 +248,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 							abort();
 						}
 					}}
-					className="max-h-64 min-h-[30px] flex-1 resize-none bg-transparent py-1 font-mono text-[13px] leading-relaxed outline-none"
+					className="gy-message-text max-h-64 min-h-[30px] flex-1 resize-none bg-transparent py-1 font-mono leading-relaxed outline-none"
 				/>
 				<label className="gy-icon-btn mb-0.5" title="Attach image">
 					<ImagePlus size={15} />

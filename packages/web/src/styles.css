@@ -726,9 +726,19 @@
 }
 
 
+:root {
+	--gyre-font-size: 13.5px;
+	--gyre-font-scale: 1;
+}
+
 @theme {
 	--font-sans: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
 	--font-mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, monospace;
+}
+
+/* Extend Tailwind's arbitrary length utilities while keeping its text colors. */
+@utility text-* {
+	font-size: calc(--value([length]) * var(--gyre-font-scale));
 }
 
 @layer components {
@@ -745,7 +755,7 @@ body {
 		var(--grid-bg);
 	color: var(--text);
 	font-family: var(--font-sans);
-	font-size: 13.5px;
+	font-size: var(--gyre-font-size);
 	-webkit-font-smoothing: antialiased;
 	overflow: hidden;
 }
@@ -778,7 +788,7 @@ body {
 	background: var(--panel-2);
 	color: var(--text);
 	font-family: var(--font-mono);
-	font-size: 11px;
+	font-size: calc(11px * var(--gyre-font-scale));
 	font-weight: 600;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
@@ -838,7 +848,7 @@ body {
 	background: var(--panel-2);
 	color: var(--text);
 	outline: none;
-	font-size: 13px;
+	font-size: calc(13px * var(--gyre-font-scale));
 }
 .gy-input:focus {
 	box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
@@ -859,13 +869,13 @@ select.gy-input {
 	background: var(--panel-2);
 	color: var(--text-dim);
 	font-family: var(--font-mono);
-	font-size: 10.5px;
+	font-size: calc(10.5px * var(--gyre-font-scale));
 	line-height: 1;
 }
 
 .gy-label {
 	font-family: var(--font-mono);
-	font-size: 10.5px;
+	font-size: calc(10.5px * var(--gyre-font-scale));
 	font-weight: 600;
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
@@ -880,7 +890,7 @@ select.gy-input {
 	padding: 0 7px;
 	border-radius: var(--radius);
 	font-family: var(--font-mono);
-	font-size: 10.5px;
+	font-size: calc(10.5px * var(--gyre-font-scale));
 	font-weight: 600;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
@@ -951,7 +961,7 @@ select.gy-input {
 	border-bottom: 1px solid var(--border-strong);
 	background: var(--panel);
 	font-family: var(--font-mono);
-	font-size: 11px;
+	font-size: calc(11px * var(--gyre-font-scale));
 	font-weight: 600;
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
@@ -968,11 +978,22 @@ select.gy-input {
 
 /* ---------------------------------------------------------------- chrome */
 .gy-topbar {
+	container: gy-topbar / inline-size;
 	background:
 		radial-gradient(var(--halftone) 1px, transparent 1.3px) 0 0 / 5px 5px,
 		linear-gradient(180deg, var(--chrome-hi) 0%, var(--chrome) 100%);
 	border-bottom: 1px solid var(--chrome-ink);
 	color: var(--chrome-text);
+}
+@container gy-topbar (max-width: 48em) {
+	.gy-topbar-side {
+		overflow-x: auto;
+		padding-block: 5px;
+		scrollbar-width: none;
+	}
+	.gy-topbar-side > * {
+		flex-shrink: 0;
+	}
 }
 .gy-chrome-group {
 	display: inline-flex;
@@ -994,7 +1015,7 @@ select.gy-input {
 	background: var(--chrome-2);
 	color: var(--chrome-text);
 	font-family: var(--font-mono);
-	font-size: 10.5px;
+	font-size: calc(10.5px * var(--gyre-font-scale));
 	font-weight: 600;
 	letter-spacing: 0.1em;
 	text-transform: uppercase;
@@ -1040,16 +1061,16 @@ select.gy-input {
 	top: -6px;
 	right: -6px;
 	min-width: 16px;
-	height: 16px;
+	min-height: 16px;
 	padding: 0 4px;
 	border-radius: 999px;
 	background: var(--badge-bg);
 	color: var(--badge-ink);
 	border: 1px solid var(--chrome-edge);
 	font-family: var(--font-mono);
-	font-size: 9.5px;
+	font-size: calc(9.5px * var(--gyre-font-scale));
 	font-weight: 700;
-	line-height: 14px;
+	line-height: max(14px, 1.2em);
 	text-align: center;
 }
 
@@ -1097,7 +1118,7 @@ select.gy-input {
 	align-items: center;
 	justify-content: flex-end;
 	gap: 6px;
-	font-size: 13px;
+	font-size: calc(13px * var(--gyre-font-scale));
 	font-weight: 500;
 	text-shadow: 0 1px 1px rgb(0 0 0 / 0.35);
 }
@@ -1213,7 +1234,7 @@ select.gy-input {
 	gap: 8px;
 	padding: 0 12px;
 	font-family: var(--font-mono);
-	font-size: 11.5px;
+	font-size: calc(11.5px * var(--gyre-font-scale));
 	font-weight: 600;
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
@@ -1227,7 +1248,7 @@ select.gy-input {
 	border-left: 1px solid var(--border-strong);
 	background: color-mix(in srgb, var(--panel-2) 70%, var(--card-tint));
 	font-family: var(--font-mono);
-	font-size: 11px;
+	font-size: calc(11px * var(--gyre-font-scale));
 	color: var(--text-dim);
 	white-space: nowrap;
 }
@@ -1261,6 +1282,9 @@ select.gy-input {
 .gy-card-body {
 	padding: 12px 14px;
 }
+.gy-message-text {
+	font-size: var(--gyre-font-size);
+}
 /* omp ask forms: <booldeck> cards and pictures (lib/ask-form.ts). */
 .gy-deck {
 	display: grid;
@@ -1276,7 +1300,7 @@ select.gy-input {
 .gy-deck-options {
 	display: flex;
 	gap: 12px;
-	font-size: 12.5px;
+	font-size: calc(12.5px * var(--gyre-font-scale));
 }
 .gy-deck-option {
 	display: inline-flex;
@@ -1389,14 +1413,14 @@ select.gy-input {
 }
 .gy-strip-cell .k {
 	font-family: var(--font-mono);
-	font-size: 9.5px;
+	font-size: calc(9.5px * var(--gyre-font-scale));
 	letter-spacing: 0.06em;
 	color: var(--chrome-muted);
 	line-height: 1.2;
 }
 .gy-strip-cell .v {
 	font-family: var(--font-mono);
-	font-size: 12px;
+	font-size: calc(12px * var(--gyre-font-scale));
 	font-weight: 600;
 	color: var(--chrome-text);
 	line-height: 1.3;
@@ -1569,7 +1593,7 @@ select.gy-input {
 	padding: 10px 12px;
 	overflow: auto;
 	font-family: var(--font-mono);
-	font-size: 12.5px;
+	font-size: calc(12.5px * var(--gyre-font-scale));
 	line-height: 1.55;
 	background: transparent !important;
 }
@@ -1577,7 +1601,7 @@ select.gy-input {
 	margin: 0;
 	padding: 8px 10px;
 	font-family: var(--font-mono);
-	font-size: 12px;
+	font-size: calc(12px * var(--gyre-font-scale));
 	line-height: 1.5;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
@@ -1605,16 +1629,16 @@ select.gy-input {
 	position: fixed;
 	z-index: 1000;
 	min-width: 18px;
-	height: 18px;
+	min-height: 18px;
 	padding: 0 4px;
 	border-radius: 1px;
 	border: 1px solid var(--chrome-edge);
 	background: var(--mark-bg);
 	color: var(--mark-ink);
 	font-family: var(--font-mono);
-	font-size: 11px;
+	font-size: calc(11px * var(--gyre-font-scale));
 	font-weight: 700;
-	line-height: 16px;
+	line-height: max(16px, 1.1em);
 	text-align: center;
 	box-shadow: 2px 2px 0 rgb(0 0 0 / 0.7);
 	pointer-events: none;
@@ -1643,7 +1667,7 @@ select.gy-input {
 	background: var(--mark-bg);
 	color: var(--mark-ink);
 	font-family: var(--font-mono);
-	font-size: 34px;
+	font-size: calc(34px * var(--gyre-font-scale));
 	font-weight: 700;
 	box-shadow: 4px 4px 0 var(--chrome-edge);
 }
@@ -1703,7 +1727,7 @@ select.gy-input {
 	align-items: center;
 	gap: 8px;
 	padding: 5px 8px;
-	font-size: 12.5px;
+	font-size: calc(12.5px * var(--gyre-font-scale));
 	outline: none;
 }
 .gy-menu-item[data-highlighted],
@@ -1731,7 +1755,7 @@ select.gy-input {
 [cmdk-group-heading] {
 	padding: 8px 12px 4px;
 	font-family: var(--font-mono);
-	font-size: 10px;
+	font-size: calc(10px * var(--gyre-font-scale));
 	letter-spacing: 0.14em;
 	text-transform: uppercase;
 	color: var(--muted);
@@ -1781,7 +1805,7 @@ select.gy-input {
 	background: var(--panel-2);
 	color: var(--text);
 	font-family: var(--font-mono);
-	font-size: 11px;
+	font-size: calc(11px * var(--gyre-font-scale));
 	padding: 0;
 	box-shadow: 2px 2px 0 var(--border-strong);
 }
@@ -1792,7 +1816,7 @@ select.gy-input {
 /* phone layout */
 @media (max-width: 767px) {
 	body {
-		font-size: 14px;
+		font-size: calc(14px * var(--gyre-font-scale));
 	}
 	.gy-btn {
 		height: 32px;

@@ -1,6 +1,7 @@
 /** WebSocket + HTTP client for the Gyre gateway. */
 import type { ClientMessage, OmpCommand, OmpUiResponse, RewindResult, RewindTarget, ServerMessage } from "@gyre/protocol";
 import { useSyncExternalStore } from "react";
+import { readBrowserStorage, writeBrowserStorage } from "./browser-storage";
 
 declare global {
 	interface Window {
@@ -11,7 +12,7 @@ declare global {
 function resolveToken(): string {
 	const fromHash = new URLSearchParams(location.hash.slice(1)).get("token");
 	if (fromHash) {
-		sessionStorage.setItem("gyre.token", fromHash);
+		writeBrowserStorage("gyre.token", fromHash, "sessionStorage");
 		history.replaceState(null, "", location.pathname + location.search);
 		// Remote browsers: trade the link's token for a session cookie so later visits need no link.
 		if (window.__GYRE__?.remote) {
@@ -20,14 +21,14 @@ function resolveToken(): string {
 			);
 		}
 	}
-	return window.__GYRE__?.token ?? fromHash ?? sessionStorage.getItem("gyre.token") ?? (import.meta.env.VITE_GYRE_TOKEN as string | undefined) ?? "";
+	return window.__GYRE__?.token ?? fromHash ?? readBrowserStorage("gyre.token", "sessionStorage") ?? (import.meta.env.VITE_GYRE_TOKEN as string | undefined) ?? "";
 }
 
 export const token = resolveToken();
 const base = window.__GYRE__?.gateway ?? "";
 
 function debugLog(message: string) {
-	if (!import.meta.env.DEV && !localStorage.getItem("gyre.debug")) return;
+	if (!import.meta.env.DEV && !readBrowserStorage("gyre.debug")) return;
 	void fetch(`${base}/api/client-log`, {
 		method: "POST",
 		headers: { "content-type": "application/json", "x-gyre-token": token },

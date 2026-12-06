@@ -5,7 +5,8 @@
  */
 import type { PaneSpec, ProjectUsage } from "@gyre/protocol";
 import { CheckCircle2, Copy, FolderGit2, KeyRound, Loader2, LogOut, MessagesSquare, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { DEFAULT_FONT_SIZE, FONT_SIZE_STEP, isFontSize, MAX_FONT_SIZE, MIN_FONT_SIZE } from "../lib/font-size";
 import { api, gateway, token } from "../lib/gateway";
 import type { ModelPickerRow } from "../lib/omp";
 import { ROLE_EFFORTS, roleSelector, selectorEffort, selectorModel, typedRoleSelector } from "../lib/role-selector";
@@ -68,33 +69,38 @@ export function SettingsPane({ pane }: { pane?: PaneSpec }) {
 		if (pane?.section) setSection(pane.section as Section);
 	}, [pane?.section]);
 	return (
-		<div className="flex h-full min-h-0" style={{ background: "var(--panel)" }}>
-			<nav className="w-28 shrink-0 overflow-auto border-r py-1 sm:w-44" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
-				{SECTIONS.map(([id, label]) => (
-					<button
-						type="button"
-						key={id}
-						onClick={() => setSection(id)}
-						className="block w-full px-3 py-1.5 text-left font-mono text-[11.5px] font-semibold tracking-wider uppercase"
-						style={section === id ? { background: "var(--tint-tool)", borderLeft: "3px solid var(--border-strong)" } : { borderLeft: "3px solid transparent" }}
-						data-settings-section={id}
-					>
-						{label}
-					</button>
-				))}
-			</nav>
-			<div className="min-w-0 flex-1 overflow-auto">
-				{section === "general" && <General />}
-				{section === "projects" && <ProjectsSection />}
-				{section === "providers" && <Providers />}
-				{section === "roles" && <Roles />}
-				{section === "routing" && <Routing />}
-				{section === "mcp" && <Mcp />}
-				{section === "sources" && <Sources />}
-				{section === "skills" && <Skills />}
-				{section === "remote" && <Remote />}
-				{section === "keyboard" && <Keyboard />}
-				{section === "about" && <About />}
+		<div className="@container/settings h-full" style={{ background: "var(--panel)" }}>
+			<div className="flex h-full min-h-0 @max-[23em]/settings:flex-col">
+				<nav
+					className="w-28 shrink-0 overflow-auto border-r py-1 sm:w-44 @max-[23em]/settings:flex @max-[23em]/settings:w-full @max-[23em]/settings:border-r-0 @max-[23em]/settings:border-b"
+					style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}
+				>
+					{SECTIONS.map(([id, label]) => (
+						<button
+							type="button"
+							key={id}
+							onClick={() => setSection(id)}
+							className="block w-full px-3 py-1.5 text-left font-mono text-[11.5px] font-semibold tracking-wider uppercase [overflow-wrap:anywhere] @max-[23em]/settings:w-auto @max-[23em]/settings:shrink-0 @max-[23em]/settings:whitespace-nowrap"
+							style={section === id ? { background: "var(--tint-tool)", borderLeft: "3px solid var(--border-strong)" } : { borderLeft: "3px solid transparent" }}
+							data-settings-section={id}
+						>
+							{label}
+						</button>
+					))}
+				</nav>
+				<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+					{section === "general" && <General />}
+					{section === "projects" && <ProjectsSection />}
+					{section === "providers" && <Providers />}
+					{section === "roles" && <Roles />}
+					{section === "routing" && <Routing />}
+					{section === "mcp" && <Mcp />}
+					{section === "sources" && <Sources />}
+					{section === "skills" && <Skills />}
+					{section === "remote" && <Remote />}
+					{section === "keyboard" && <Keyboard />}
+					{section === "about" && <About />}
+				</div>
 			</div>
 		</div>
 	);
@@ -115,12 +121,12 @@ function DesktopNotifications() {
 		setDesktop(on);
 	};
 	return (
-		<div className="gy-row text-[12.5px]">
-			<label className="flex flex-1 items-center gap-2">
+		<div className="gy-row flex-wrap text-[12.5px]">
+			<label className="flex min-w-0 flex-1 items-center gap-2">
 				<input type="checkbox" checked={desktop && permission === "granted"} onChange={e => void toggle(e.target.checked)} data-testid="desktop-notifications" />
 				Show a system notification when Gyre is in the background and a chat finishes, needs you or fails
 			</label>
-			{permission === "denied" && <span style={{ color: "var(--err)" }}>Blocked in the browser's site settings</span>}
+			{permission === "denied" && <span className="w-full" style={{ color: "var(--err)" }}>Blocked in the browser's site settings</span>}
 		</div>
 	);
 }
@@ -157,6 +163,7 @@ function General() {
 			<DesktopNotifications />
 			<Head>Visualizations</Head>
 			<Visualizations />
+			<FontSizeSetting />
 			<Head>Theme</Head>
 			<div className="@container">
 				<div className="grid grid-cols-2 items-stretch gap-2 p-3 @md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
@@ -185,6 +192,69 @@ function General() {
 				</div>
 			</div>
 		</>
+	);
+}
+
+function FontSizeSetting() {
+	const size = useApp(s => s.fontSize);
+	const setSize = useApp(s => s.setFontSize);
+	const id = useId();
+	const [draft, setDraft] = useState<string | null>(null);
+	const [invalid, setInvalid] = useState(false);
+	const cancel = () => {
+		setDraft(null);
+		setInvalid(false);
+	};
+	const commit = (size: number) => {
+		if (!isFontSize(size)) {
+			setInvalid(true);
+			return;
+		}
+		setSize(size);
+		cancel();
+	};
+	return (
+		<div className="gy-row flex-wrap text-[12.5px]">
+			<label htmlFor={id}>Font size (px)</label>
+			<div className="flex max-w-full flex-wrap items-center gap-2">
+				<input
+					id={id}
+					className="gy-input w-20 tabular-nums"
+					type="number"
+					inputMode="decimal"
+					min={MIN_FONT_SIZE}
+					max={MAX_FONT_SIZE}
+					step={FONT_SIZE_STEP}
+					value={draft ?? size}
+					aria-invalid={invalid || undefined}
+					aria-describedby={invalid ? `${id}-error` : undefined}
+					onChange={event => {
+						setDraft(event.target.value);
+						setInvalid(false);
+					}}
+					onBlur={event => {
+						if (draft !== null) commit(event.currentTarget.valueAsNumber);
+					}}
+					onKeyDown={event => {
+						if (event.key === "Escape") {
+							event.stopPropagation();
+							cancel();
+						} else if (event.key === "Enter") {
+							event.preventDefault();
+							commit(event.currentTarget.valueAsNumber);
+						}
+					}}
+				/>
+				<button type="button" className="gy-btn" onClick={() => commit(DEFAULT_FONT_SIZE)} aria-label="Reset font size">
+					Reset
+				</button>
+			</div>
+			{invalid && (
+				<p id={`${id}-error`} className="w-full" style={{ color: "var(--err)" }} role="alert">
+					Enter {MIN_FONT_SIZE}–{MAX_FONT_SIZE} px in {FONT_SIZE_STEP} px increments.
+				</p>
+			)}
+		</div>
 	);
 }
 

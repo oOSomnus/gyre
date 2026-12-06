@@ -21,7 +21,7 @@ export function TerminalPane({ pane, focused }: { pane: PaneSpec; focused: boole
 		if (!el || !pane.projectId) return;
 		const term = new Terminal({
 			fontFamily: "JetBrains Mono, IBM Plex Mono, ui-monospace, monospace",
-			fontSize: 12.5,
+			fontSize: useApp.getState().fontSize,
 			cursorBlink: true,
 			theme: THEMES[useApp.getState().theme].xterm,
 			allowProposedApi: true,
@@ -41,6 +41,14 @@ export function TerminalPane({ pane, focused }: { pane: PaneSpec; focused: boole
 		let disposed = false;
 		let explicitlyClosed = false;
 		let attaching = false;
+		let replaying = false;
+		const fitTerminal = () => {
+			if (replaying) return;
+			try {
+				fit.fit();
+				if (ptyId) gateway.send({ t: "pty_resize", ptyId, cols: term.cols, rows: term.rows });
+			} catch {}
+		};
 		const off = gateway.on(msg => {
 			if (msg.t === "welcome") attach();
 			if (msg.t === "pty_data" && msg.ptyId === ptyId) term.write(msg.data);
@@ -51,8 +59,9 @@ export function TerminalPane({ pane, focused }: { pane: PaneSpec; focused: boole
 			if (disposed || explicitlyClosed || attaching) return;
 			attaching = true;
 			if (ptyId) term.reset();
+			const { cols: requestedCols, rows: requestedRows } = term;
 			void gateway
-				.openPty(pane.projectId!, term.cols, term.rows, pane.id)
+				.openPty(pane.projectId!, requestedCols, requestedRows, pane.id)
 				.then(({ ptyId: id, attachmentId: attachment, reused, cols, rows }) => {
 					if (disposed) {
 						if (explicitlyClosed) gateway.send({ t: "pty_close", ptyId: id });
@@ -63,14 +72,15 @@ export function TerminalPane({ pane, focused }: { pane: PaneSpec; focused: boole
 					attachmentId = attachment;
 					if (reused && cols && rows) {
 						// Replay scrollback at the size it was produced at, then fit to this pane.
+						replaying = true;
 						term.resize(cols, rows);
 						setTimeout(() => {
 							if (disposed) return;
-							try {
-								fit.fit();
-								gateway.send({ t: "pty_resize", ptyId: id, cols: term.cols, rows: term.rows });
-							} catch {}
+							replaying = false;
+							fitTerminal();
 						}, 120);
+					} else if (term.cols !== requestedCols || term.rows !== requestedRows) {
+						fitTerminal();
 					}
 				})
 				.catch(error => {
@@ -87,15 +97,16 @@ export function TerminalPane({ pane, focused }: { pane: PaneSpec; focused: boole
 		});
 		const input = term.onData(data => ptyId && gateway.send({ t: "pty_input", ptyId, data }));
 		const select = term.onSelectionChange(() => setSelection(term.getSelection()));
-		const observer = new ResizeObserver(() => {
-			try {
-				fit.fit();
-				if (ptyId) gateway.send({ t: "pty_resize", ptyId, cols: term.cols, rows: term.rows });
-			} catch {}
+		const unsubscribe = useApp.subscribe((current, previous) => {
+			if (current.fontSize === previous.fontSize) return;
+			term.options.fontSize = current.fontSize;
+			fitTerminal();
 		});
+		const observer = new ResizeObserver(fitTerminal);
 		observer.observe(el);
 		return () => {
 			disposed = true;
+			unsubscribe();
 			observer.disconnect();
 			input.dispose();
 			select.dispose();

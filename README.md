@@ -174,7 +174,7 @@ GYRE_RELEASE_BASE="file://$PWD/dist/release" \
   bash install.sh --web --no-omp --no-plannotator --yes
 ```
 
-Pushing a `v*` tag triggers the [release workflow](.github/workflows/release.yml), which builds the web and desktop packages and publishes them to GitHub. To change the omp version, follow the [omp upgrade procedure](docs/architecture.md#upgrade-procedure).
+The [release workflow](.github/workflows/release.yml) checks `main` daily at 07:37 UTC. If there are commits since the last stable release, it increments the patch version and publishes the web and desktop packages to GitHub. For a manual release, push a `v*` tag or run the workflow from the Actions tab with a tag. To change the omp version, follow the [omp upgrade procedure](docs/architecture.md#upgrade-procedure).
 
 ## Reference
 

@@ -13,6 +13,7 @@ In Classic, choose **Float** in the pane menu, drag the title bar to move the pa
 ## Chats and settings
 
 - The chat strip shows the model, thinking level, agent status and context usage. It also opens Plan, Review, Objectives, Sub-agents and the Event graph. Narrow panes hide some controls. Use **Alt+C** to find actions for the focused pane.
+- The newest transcript card stays open while the agent streams. Select an older card's heading to read it again. It folds back when a new card appears.
 - Use **view** on a reply to open it in a separate pane or **review** to send an edited version of the reply back to the agent. Use **fork** to branch the conversation at a message.
 - Click **rewind** beside **fork**, or use `/rewind` to choose a saved message. Rewinding to your prompt brings it back to the composer. Rewinding to a reply keeps the reply. The new session opens in the same pane and the original is available in **Sessions**.
 - Use `/new` to start a fresh session in the pane, `/clear` to start one linked to the previous session, or `/resume` to open the session list.
@@ -24,6 +25,7 @@ In Classic, choose **Float** in the pane menu, drag the title bar to move the pa
 
 ## OpenUI visualizations
 
+- Use `/openui <prompt>` to ask for an OpenUI visualization in a single reply. Send `/openui` by itself to visualize the previous answer.
 - Turn on **Settings → General → Visualizations** to let the agent answer with interactive charts, tables, cards, steps, tabs and forms built with [OpenUI](https://github.com/thesysdev/openui). The switch applies to every chat from its next message and needs no restart. It adds OpenUI's component reference to the agent's system prompt, roughly 9,000 extra tokens per request.
 - The agent writes each visualization as an `openui-lang` code block. Gyre renders the block in place while it streams, and the text around it stays a normal reply. The block header switches between the rendered view and the source, and copies the source. A block that cannot be rendered falls back to its source with the parser's error.
 - In the newest reply, buttons, follow-ups and form submits send their label and any form values to the agent as your next message, queued as a follow-up while it is busy. Links open in a browser tab, or in the Browser pane for localhost. Buttons in older replies do nothing, so a stale choice is never sent.

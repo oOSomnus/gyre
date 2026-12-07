@@ -38,6 +38,7 @@
 }
 
 .gy-ob-view .gy-chat-transcript .gy-card { margin: 0; padding-block: 11px; }
+.gy-ob-view .gy-chat-transcript .gy-card:has(> .gy-card-head > .gy-card-label[aria-expanded="false"]) { padding-block: 0; }
 .gy-ob-view .gy-chat-transcript .gy-card:is(.user, .assistant) .gy-card-head { background: transparent; }
 .gy-ob-view .gy-chat-transcript .gy-card:is(.user, .assistant) .gy-card-body { padding-block: 4px 8px; }
 .gy-ob-view .gy-chat-transcript .gy-card.user .gy-card-label { font-weight: 700; }

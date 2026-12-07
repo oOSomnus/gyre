@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type WebSocketRoute } from "playwright-core";
 import { startGateway } from "../gateway/src/server";
-import type { ClientMessage, ServerMessage } from "@gyre/protocol";
+import type { ClientMessage, PromptImage, ServerMessage } from "@gyre/protocol";
+import { rewindImage } from "../gateway/test/fixtures/rewind-history";
 
 const root = join(import.meta.dir, "../..");
 const scratch = mkdtempSync(join(tmpdir(), "gyre-browser-"));
@@ -190,6 +191,31 @@ try {
 		await page.waitForFunction(() => !(document.querySelector('[data-pane="chat"] button[data-jump="send"]') as HTMLButtonElement)?.disabled);
 		assert((await composer.inputValue()) === "new draft B", "new draft lost");
 	});
+	await step("/openui sends attachments and respects streaming delivery", async () => {
+		const before = prompts.length;
+		await composer.fill("/openui Compare these results");
+		await chat.locator('input[type="file"][accept="image/*"]').setInputFiles({
+			name: "results.png", mimeType: rewindImage.mimeType, buffer: Buffer.from(rewindImage.data, "base64"),
+		});
+		await chat.getByAltText("pending").waitFor();
+		await composer.press("Enter");
+		await until(() => prompts.length === before + 1);
+		const direct = prompts.at(-1)?.command;
+		assert(direct?.message === "/openui Compare these results", "the OpenUI prompt was changed or handled locally");
+		const images = direct?.images as PromptImage[] | undefined;
+		assert(images?.length === 1 && images[0]?.data === rewindImage.data && images[0]?.mimeType === rewindImage.mimeType, "the OpenUI prompt lost its image");
+		await apply({ type: "agent_start" });
+		try {
+			await composer.fill("/openui");
+			await chat.locator('button[data-jump="send"]:not(:disabled)').waitFor();
+			await composer.press("Alt+Enter");
+			await until(() => prompts.length === before + 2);
+			const queued = prompts.at(-1)?.command;
+			assert(queued?.message === "/openui" && queued.streamingBehavior === "followUp", "bare /openui did not queue as a follow-up");
+		} finally {
+			await apply({ type: "session_settled" });
+		}
+	});
 	await step("ask preserves multiSelect choices and hides forbidden custom input", async () => {
 		await apply({
 			type: "extension_ui_request",
@@ -261,7 +287,8 @@ try {
 				timestamp: 2,
 			},
 		});
-		await page.getByText("Fallback task description", { exact: true }).waitFor();
+		await chat.getByRole("button", { name: /agents.*Fallback task description/, expanded: false }).click();
+		await chat.getByText("Fallback task description", { exact: true }).waitFor();
 		assert(errors.length === 0, `render errors: ${errors.join("; ")}`);
 	});
 	await step("physical Option shortcuts work with non-Latin event.key", async () => {
@@ -270,6 +297,7 @@ try {
 		await page.keyboard.press("Escape");
 	});
 	await step("phone layout exposes pane close and menu actions", async () => {
+		await page.evaluate(() => (window as any).__gyre.useApp.getState().focusPane("terminal-pane"));
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.locator('button[aria-label="Close pane"]').waitFor();
 		await page.screenshot({ path: join(scratch, "review-phone.png") });
@@ -318,7 +346,6 @@ try {
 		await pane.screenshot({ path: join(scratch, "review-subagent.png") });
 		subEvent({ type: "tool_execution_end", toolCallId: "sub-call", toolName: "grep", result: { content: [{ type: "text", text: "src/auth.ts:42" }] } });
 		await page.waitForFunction(() => !document.querySelector('[data-pane="sub-pane"] .gy-card.tool .animate-spin'));
-		await pane.locator('.gy-card.tool button[data-jump="tool"]').first().click();
 		await pane.locator(".gy-card.tool .gy-card-body").getByText("src/auth.ts:42").waitFor();
 		const leaked = await page.evaluate(() => (window as any).__gyre.useChats.getState().chats.chat.frames.some((f: any) => f.frame.type === "subagent_event"));
 		assert(!leaked, "sub-agent events landed in the chat's frame log");

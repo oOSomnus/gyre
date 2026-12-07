@@ -12,8 +12,8 @@ let file: string;
 let handler: Handler;
 const main = { agent: { kind: "main" } };
 const sub = { agent: { kind: "sub" } };
-const start = (ctx: unknown, systemPrompt = ["base prompt"]) =>
-	handler({ type: "before_agent_start", reason: "prompt", prompt: "hi", systemPrompt }, ctx);
+const start = (ctx: unknown, systemPrompt = ["base prompt"], prompt = "hi", images?: unknown[]) =>
+	handler({ type: "before_agent_start", reason: "prompt", prompt, systemPrompt, images }, ctx);
 
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "gy-openui-"));
@@ -47,6 +47,32 @@ test("the switch is read every turn, so toggling applies without a restart", () 
 	expect(start(main)).toBeDefined();
 	writeFileSync(file, JSON.stringify({ openui: false }));
 	expect(start(main)).toBeUndefined();
+});
+
+test("/openui supplies an explicit request and the reference for one reply with the switch off", () => {
+	const { systemPrompt } = start(main, ["base prompt"], "/openui Compare the packages");
+	expect(systemPrompt).toEqual(["base prompt", OPENUI_PROMPT, expect.stringContaining("Include a fenced openui-lang visualization")]);
+	expect(start(main)).toBeUndefined();
+	expect(start(main, ["base prompt"], "Explain /openui")).toBeUndefined();
+	expect(start(main, ["base prompt"], "/openui-other")).toBeUndefined();
+});
+
+test("bare, attached and queued /openui requests get the same guidance", () => {
+	const { systemPrompt } = start(main, [], "/openui");
+	expect(systemPrompt[1]).toContain("visualize the previous answer");
+	expect(systemPrompt[1]).toContain("without attachments");
+	const image = { type: "image", mimeType: "image/png", data: "image-data" };
+	expect(start(main, [], "/openui", [image])).toEqual({ systemPrompt });
+	expect(start(main, [], "Tell me more\n\n/openui Show the results")).toEqual({ systemPrompt });
+});
+
+test("/openui can reuse the existing reference and still adds the explicit request", () => {
+	writeFileSync(file, JSON.stringify({ openui: true }));
+	const { systemPrompt } = start(main, ["base prompt", OPENUI_PROMPT], "/openui Show the results");
+	expect(systemPrompt).toHaveLength(3);
+	expect(systemPrompt[2]).toContain("explicitly requested OpenUI");
+	expect(start(main, systemPrompt, "/openui")).toBeUndefined();
+	expect(start(sub, [], "/openui")).toBeUndefined();
 });
 
 test("subagents never get it, and it is not appended twice", () => {

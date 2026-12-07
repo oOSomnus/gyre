@@ -3,6 +3,7 @@ set -euo pipefail
 
 main_sha=$1
 release_sha=$2
+output=${3:-}
 if ! git merge-base --is-ancestor "$release_sha" "$main_sha"; then
   echo "Skipping release because $release_sha is no longer in main's history." >&2
   exit 0
@@ -52,7 +53,17 @@ while true; do
   tag_ref="refs/tags/$tag"
   if ! git show-ref --verify --quiet "$tag_ref" ||
     [[ "$(git rev-parse --verify --quiet "$tag_ref^{commit}")" == "$release_sha" ]]; then
-    printf '%s\n' "$tag"
+    if [[ "$output" == --with-latest ]]; then
+      # Consider published releases outside main's history when promoting latest.
+      highest_tag=$(printf '%s\n' "$tag" "${!published[@]}" | LC_ALL=C sort -V | tail -n 1)
+      make_latest=false
+      if [[ "$tag" == "$highest_tag" ]]; then
+        make_latest=true
+      fi
+      printf '%s %s\n' "$tag" "$make_latest"
+    else
+      printf '%s\n' "$tag"
+    fi
     exit 0
   fi
 done

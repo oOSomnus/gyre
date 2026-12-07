@@ -152,15 +152,16 @@ jobs:
           flags=()
           if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
             main_sha=$(git rev-parse refs/remotes/origin/main)
-            next_tag=$(bash scripts/select-patch-release.sh "$main_sha" "$RELEASE_SHA")
-            if [[ -z "$next_tag" ]]; then
+            selection=$(bash scripts/select-patch-release.sh "$main_sha" "$RELEASE_SHA" --with-latest)
+            if [[ -z "$selection" ]]; then
               exit 0
             fi
+            read -r next_tag make_latest <<< "$selection"
             if [[ "$next_tag" != "$TAG" ]]; then
               echo "::error::Release version changed from $TAG to $next_tag. Re-run the full workflow to rebuild the assets."
               exit 1
             fi
-            flags+=(--latest)
+            flags+=(--latest="$make_latest")
           fi
 
           tag_ref="refs/tags/$TAG"

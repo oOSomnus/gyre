@@ -2,13 +2,16 @@ import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { OmpSetupGuide } from "./OmpSetup";
 import type { FloatRect, LayoutNode, PaneSpec, Workspace } from "@gyre/protocol";
 import {
+	Activity,
 	ArrowRightLeft,
+	CircleAlert,
 	ClipboardCopy,
 	Columns2,
 	Download,
 	EyeOff,
 	FolderGit2,
 	Maximize2,
+	MessageCircleQuestion,
 	Minimize2,
 	MessagesSquare,
 	PictureInPicture2,
@@ -22,7 +25,8 @@ import { Group, Panel, Separator, useGroupRef } from "react-resizable-panels";
 import { ChatPane } from "../chat/ChatPane";
 import { exportSessionLog } from "../lib/exportSessionLog";
 import { api } from "../lib/gateway";
-import { paneStatus } from "../lib/status";
+import { resolveOpenBridgeViews } from "../lib/openbridge-views";
+import { paneStatus, type PaneStatus } from "../lib/status";
 import { EventsPane } from "../panes/EventsPane";
 import { FilePane } from "../panes/FilePane";
 import { GraphPane } from "../panes/GraphPane";
@@ -53,6 +57,9 @@ const menuItem = "gy-menu-item";
 
 export function PaneMenu({ pane, floating }: { pane: PaneSpec; floating: boolean }) {
 	const app = useApp();
+	const openBridge = app.layoutMode === "openbridge";
+	const workspace = app.activeWorkspace();
+	const pinned = workspace && resolveOpenBridgeViews(workspace, app.openBridgeViews[workspace.id]).secondary === pane.id;
 	const others = app.workspaces.filter(ws => ws.id !== app.activeWorkspaceId);
 	const split = (direction: "row" | "column") =>
 		app.addPane({ kind: "chat", projectId: pane.projectId ?? app.projects[0]?.id }, { direction, nextTo: pane.id });
@@ -60,28 +67,39 @@ export function PaneMenu({ pane, floating }: { pane: PaneSpec; floating: boolean
 	return (
 		<Dropdown.Root>
 			<Dropdown.Trigger asChild>
-				<button type="button" className="gy-frame-btn" title="Pane actions" data-jump="pane-menu">
-					<SlidersHorizontal size={12} />
+				<button type="button" className={openBridge ? "gy-ob-control" : "gy-frame-btn"} title={openBridge ? "View actions" : "Pane actions"} aria-label={openBridge ? "View actions" : "Pane actions"} data-jump="pane-menu">
+					<SlidersHorizontal size={openBridge ? 18 : 12} />
 				</button>
 			</Dropdown.Trigger>
 			<Dropdown.Portal>
-				<Dropdown.Content sideOffset={4} align="start" className="gy-menu">
-					{!floating && (
+				<Dropdown.Content sideOffset={4} align={openBridge ? "end" : "start"} className="gy-menu">
+					{openBridge ? (
 						<>
+							<Dropdown.Item className={menuItem} disabled={Object.keys(workspace?.panes ?? {}).length < 2} onSelect={() => app.openAlongside(pane.id)}>
+								<Columns2 size={16} /> {pinned ? "Unpin view" : "Open alongside"}
+							</Dropdown.Item>
+							<Dropdown.Item className={menuItem} onSelect={() => app.toggleMaximize(pane.id)}>
+								<Maximize2 size={16} /> {app.maximizedPaneId === pane.id ? "Restore split" : "Focus this view"}
+							</Dropdown.Item>
+						</>
+					) : (
+						<>
+						{!floating && <>
 							<Dropdown.Item className={menuItem} onSelect={() => split("row")}>
 								<Columns2 size={13} /> Split right (new chat)
 							</Dropdown.Item>
 							<Dropdown.Item className={menuItem} onSelect={() => split("column")}>
 								<Rows2 size={13} /> Split down (new chat)
 							</Dropdown.Item>
-						</>
-					)}
+						</>}
 					<Dropdown.Item className={menuItem} onSelect={() => (floating ? app.dockPane(pane.id) : app.floatPane(pane.id))}>
 						<PictureInPicture2 size={13} /> {floating ? "Dock into grid" : "Float"}
 					</Dropdown.Item>
 					<Dropdown.Item className={menuItem} onSelect={() => app.hidePane(pane.id)}>
 						<EyeOff size={13} /> Hide <span className="gy-kbd ml-auto">H</span>
 					</Dropdown.Item>
+						</>
+					)}
 					{others.length > 0 && (
 						<Dropdown.Sub>
 							<Dropdown.SubTrigger className={menuItem}>
@@ -131,6 +149,21 @@ export function PaneMenu({ pane, floating }: { pane: PaneSpec; floating: boolean
 		</Dropdown.Root>
 	);
 }
+
+export function PaneStatusLabel({ status }: { status: PaneStatus }) {
+	const label = PANE_STATUS[status];
+	if (!label) return null;
+	const { Icon, text } = label;
+	return <span className="gy-ob-pane-status" data-status={status} title={text}><Icon size={14} aria-hidden /><span>{text}</span></span>;
+}
+
+const PANE_STATUS = {
+	running: { Icon: Activity, text: "Running" },
+	waiting: { Icon: MessageCircleQuestion, text: "Needs input" },
+	error: { Icon: CircleAlert, text: "Failed" },
+	idle: null,
+	none: null,
+};
 
 function PaneFrame({
 	pane,
@@ -441,7 +474,7 @@ export function PaneGrid() {
 function EmptyWorkspace() {
 	const { projects, addPane, setAddProjectOpen } = useApp();
 	return (
-		<div className="h-full overflow-auto p-4" style={{ color: "var(--chrome-text)" }}>
+		<div className="gy-empty-workspace h-full overflow-auto p-4">
 		<div className="flex min-h-full flex-col items-center justify-center gap-5">
 			<Gyroscope state="idle" size={72} />
 			<OmpSetupGuide />

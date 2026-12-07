@@ -7,7 +7,8 @@ import { exportSessionLog } from "../lib/exportSessionLog";
 import { api, gateway } from "../lib/gateway";
 import type { SlashCommand } from "../lib/omp";
 import { closePaneAndResources, sendToChat, terminals } from "../store/actions";
-import { THEME_ORDER, THEMES } from "../lib/themes";
+import { OPENBRIDGE_PALETTES, THEME_ORDER, THEMES } from "../lib/themes";
+import { LAYOUT_MODES, type LayoutMode } from "../lib/layout-mode";
 import { PANE_META, paneTitle } from "../shell/panes";
 import { focusedChatId, openChatPane, useApp } from "../store/app";
 import { startFreshSession, useChats } from "../store/chats";
@@ -49,7 +50,8 @@ export function CommandPalette() {
 	const actions = useMemo<Action[]>(() => {
 		const list: Action[] = [];
 		const ws = app.activeWorkspace();
-		const focused = ws?.focusedPaneId ? ws.panes[ws.focusedPaneId] : undefined;
+		const focused = app.focusedPane();
+		const openBridge = app.layoutMode === "openbridge";
 		const projectId = focused?.projectId ?? app.projects[0]?.id;
 
 		if (app.paletteScope === "pane") {
@@ -92,10 +94,14 @@ export function CommandPalette() {
 					if (kind !== focused.kind) add(`open:${kind}`, `Open ${PANE_META[kind].title}`, () => openChatPane(kind, paneChat));
 				}
 			}
-			const floating = Boolean(ws?.floating?.[focused.id]);
-			add("float", floating ? "Dock into the grid" : "Float above the grid", () => (floating ? app.dockPane(focused.id) : app.floatPane(focused.id)), "F");
-			add("hide", "Hide", () => app.hidePane(focused.id), "H");
-			add("max", app.maximizedPaneId === focused.id ? "Restore size" : "Maximize", () => app.toggleMaximize(focused.id), "Alt Z");
+			if (openBridge) {
+				if (Object.keys(ws?.panes ?? {}).length > 1) add("split", "Toggle split for this view", () => app.openAlongside(focused.id), "F");
+			} else {
+				const floating = Boolean(ws?.floating?.[focused.id]);
+				add("float", floating ? "Dock into the grid" : "Float above the grid", () => (floating ? app.dockPane(focused.id) : app.floatPane(focused.id)), "F");
+				add("hide", "Hide", () => app.hidePane(focused.id), "H");
+			}
+			add("max", app.maximizedPaneId === focused.id ? "Restore size" : openBridge ? "Focus this view" : "Maximize", () => app.toggleMaximize(focused.id), "Alt Z");
 			for (const other of app.workspaces.filter(w => w.id !== app.activeWorkspaceId)) {
 				add(`move:${other.id}`, `Move to workspace ${other.name}`, () => app.movePaneToWorkspace(focused.id, other.id));
 			}
@@ -141,12 +147,18 @@ export function CommandPalette() {
 			list.push({ id: `ws:${w.id}`, group: "Workspaces", label: `Switch to ${w.name}`, run: () => app.switchWorkspace(w.id) });
 		}
 		list.push({ id: "ws:new", group: "Workspaces", label: "New workspace", run: () => app.createWorkspace(`Space ${app.workspaces.length + 1}`) });
-		for (const id of ws?.hidden ?? []) {
+		for (const id of openBridge ? [] : ws?.hidden ?? []) {
 			const pane = ws?.panes[id];
 			if (pane) list.push({ id: `restore:${id}`, group: "Hidden panes", label: `Show ${paneTitle(pane)}`, run: () => app.restorePane(id) });
 		}
 		list.push(
-			...THEME_ORDER.map(id => ({
+			...(Object.keys(LAYOUT_MODES) as LayoutMode[]).map(mode => ({
+				id: `view:layout:${mode}`,
+				group: "View",
+				label: `Layout: ${LAYOUT_MODES[mode]}${app.layoutMode === mode ? " (current)" : ""}`,
+				run: () => app.setLayoutMode(mode),
+			})),
+			...(openBridge ? OPENBRIDGE_PALETTES : THEME_ORDER).map(id => ({
 				id: `view:theme:${id}`,
 				group: "View",
 				label: `Theme: ${THEMES[id].label}${app.theme === id ? " (current)" : ""}`,

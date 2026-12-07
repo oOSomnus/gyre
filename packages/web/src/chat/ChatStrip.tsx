@@ -1,5 +1,6 @@
 /** Per-chat status strip above the composer (cache, state, modes, thinking, speed, context). */
-import { Bot, ClipboardList, Crosshair, FileDiff, ListChecks, Workflow } from "lucide-react";
+import { Bot, ChevronDown, ClipboardList, Crosshair, FileDiff, ListChecks, Workflow } from "lucide-react";
+import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { gateway } from "../lib/gateway";
 import { contextPercent, formatTokens } from "../lib/omp";
 import { latestChangedTurn } from "../lib/review";
@@ -38,6 +39,7 @@ export function ChatStrip({ chatId }: { chatId: string }) {
 	const setJumpMode = useApp(s => s.setJumpMode);
 	const jumpMode = useApp(s => s.jumpMode);
 	const openModelPicker = useApp(s => s.openModelPicker);
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
 	if (!chat) return null;
 	const state = chat.state;
 	const stats = chat.stats;
@@ -66,6 +68,33 @@ export function ChatStrip({ chatId }: { chatId: string }) {
 		void gateway.rpc(chatId, { type: "prompt", message: `/gyre-plan ${JSON.stringify(command)}` }).catch(() => undefined);
 	};
 	const hasPlanMode = chat.commands.some(c => c.name === "gyre-plan");
+	const stateLabel = state?.isCompacting ? "Compacting" : status === "idle" ? "Ready" : STATUS_LABEL[status] || chat.info.status;
+
+	if (openBridge) return (
+		<div className="gy-ob-toolbar gy-ob-chat-toolbar" aria-label="Session controls" data-testid="chat-strip">
+			<button type="button" className="gy-btn" onClick={() => openModelPicker(chatId)} data-jump="model" title="Switch model (Ctrl+M)">
+				<span>Model</span> <strong className="gy-ob-model-name">{state?.model?.id ?? "Select model"}</strong><ChevronDown size={14} />
+			</button>
+			<button type="button" className="gy-btn gy-ob-thinking" onClick={cycleThinking} data-jump="thinking" title="Cycle thinking level">Thinking <strong>{level}</strong></button>
+			<span className="gy-ob-session-status" role="status"><i style={{ background: dot }} />{stateLabel}{ctx != null && <small>{ctx.toFixed(0)}% context</small>}</span>
+			<div className="gy-ob-toolbar-actions">
+				{hasPlanMode && <button type="button" className="gy-btn" onClick={togglePlan} aria-pressed={Boolean(planOn)} data-jump="plan-mode" title={planOn ? "Leave plan mode" : "Enter plan mode"}><ClipboardList size={16} /> Plan mode</button>}
+				{chat.turns && !chat.turns.unavailable && <button type="button" className="gy-btn" onClick={() => openChatPane("review", chatId)} title="Review changes (Alt+R)" data-jump="review" data-testid="review-changes"><FileDiff size={16} /> Review</button>}
+				<Dropdown.Root>
+					<Dropdown.Trigger asChild><button type="button" className="gy-btn ghost">Session views <ChevronDown size={14} /></button></Dropdown.Trigger>
+					<Dropdown.Portal>
+						<Dropdown.Content className="gy-menu" align="end" sideOffset={2}>
+							<Dropdown.Item className="gy-menu-item" onSelect={() => openChatPane("plan", chatId)}><ClipboardList size={16} /> Plan</Dropdown.Item>
+							<Dropdown.Item className="gy-menu-item" onSelect={() => openChatPane("objectives", chatId)}><ListChecks size={16} /> Objectives{remaining > 0 ? ` (${remaining})` : ""}</Dropdown.Item>
+							<Dropdown.Item className="gy-menu-item" onSelect={() => openChatPane("subagents", chatId)}><Bot size={16} /> Agents{runningSubagents > 0 ? ` (${runningSubagents})` : ""}</Dropdown.Item>
+							<Dropdown.Item className="gy-menu-item" onSelect={() => openChatPane("graph", chatId)}><Workflow size={16} /> Event graph</Dropdown.Item>
+							<Dropdown.Item className="gy-menu-item" onSelect={() => setJumpMode(!jumpMode)}><Crosshair size={16} /> Marks <kbd className="gy-kbd ml-auto">Alt W</kbd></Dropdown.Item>
+						</Dropdown.Content>
+					</Dropdown.Portal>
+				</Dropdown.Root>
+			</div>
+		</div>
+	);
 
 	return (
 		<div className="@container">

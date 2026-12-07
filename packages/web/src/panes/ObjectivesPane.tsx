@@ -68,7 +68,7 @@ export function ObjectivesPane({ pane }: { pane: PaneSpec }) {
 	};
 
 	return (
-		<div className="h-full overflow-auto" style={{ background: "var(--panel)" }}>
+		<div className="gy-objective-list h-full overflow-auto" style={{ background: "var(--panel)" }}>
 			<div className="gy-section">
 				<Target size={13} /> Goal
 			</div>

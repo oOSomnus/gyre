@@ -1,0 +1,131 @@
+/* Workspace pages use section surfaces for tools and flat surfaces for content. */
+.gy-ob-view .gy-ob-chat-toolbar { flex-wrap: wrap; }
+.gy-ob-chat-toolbar > :is(button, span) { max-width: 100%; white-space: nowrap; }
+.gy-ob-chat-toolbar .gy-ob-toolbar-actions { min-width: 0; }
+.gy-ob-chat-toolbar .gy-btn[aria-pressed="true"] { background: var(--ob-selected); border-color: var(--ob-focus); }
+.gy-ob-model-name { max-width: 23ch; overflow: hidden; text-overflow: ellipsis; }
+.gy-ob-session-status { display: inline-flex; align-items: center; gap: 6px; padding-inline: 5px; font-size: 0.91em; }
+.gy-ob-session-status i { width: 8px; height: 8px; border-radius: 50%; }
+.gy-ob-session-status small { color: var(--text-dim); font-size: 0.91em; }
+
+.gy-ob-view .gy-chat-scroll { padding: 0; }
+.gy-ob-view .gy-chat-transcript { max-width: min(82ch, 100%); gap: 0; padding: 0 18px; }
+.gy-ob-chat-empty { padding-inline: 0; padding-block: clamp(38px, 8vh, 94px); }
+.gy-ob-chat-empty h2 { font-size: 1.45em; font-weight: 600; }
+.gy-ob-view .gy-chat-compose-region { padding: 8px 12px 10px; }
+.gy-ob-view .gy-chat-compose-region > div { max-width: 82ch; margin-inline: auto; }
+.gy-ob-view .gy-composer { margin: 0; padding: 7px; border-radius: var(--ob-radius); background: var(--ob-background); }
+.gy-ob-view .gy-message-text { padding: 6px; font-family: var(--ob-ui-font); }
+
+[data-layout="openbridge"] .gy-card {
+	border: 0;
+	border-block-end: 1px solid var(--ob-divider);
+	border-radius: 0;
+	background: var(--ob-background);
+	box-shadow: none;
+}
+
+[data-layout="openbridge"] .gy-card-head {
+	min-height: 32px;
+	border: 0;
+	background: var(--ob-section);
+}
+
+[data-layout="openbridge"] .gy-card :is(.gy-card-label, .gy-card-meta) {
+	font-family: var(--ob-ui-font);
+	letter-spacing: normal;
+	text-transform: none;
+}
+
+.gy-ob-view .gy-chat-transcript .gy-card { margin: 0; padding-block: 11px; }
+.gy-ob-view .gy-chat-transcript .gy-card:is(.user, .assistant) .gy-card-head { background: transparent; }
+.gy-ob-view .gy-chat-transcript .gy-card:is(.user, .assistant) .gy-card-body { padding-block: 4px 8px; }
+.gy-ob-view .gy-chat-transcript .gy-card.user .gy-card-label { font-weight: 700; }
+.gy-ob-view .gy-card:is(.dialog.safety, .notice.warning) .gy-card-head { background: var(--tint-safety); }
+.gy-ob-view .gy-card:is(.tool.error, .notice.error, .error) .gy-card-head { background: var(--tint-error); }
+
+.gy-ob-view .gy-terminal-page { display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 0; }
+.gy-ob-view .gy-terminal-host { min-width: 0; min-height: 0; overflow: hidden; background: inherit; }
+.gy-ob-view .gy-terminal-host > .xterm { padding: 8px 10px; background: inherit; }
+.gy-ob-view .gy-terminal-host .xterm-viewport { background: inherit; }
+
+.gy-ob-view :is(.gy-browser-toolbar, .gy-file-toolbar, [data-file-bar], .gy-git-toolbar, .gy-plan-toolbar, .gy-review-toolbar, .gy-sessions-toolbar, .gy-activity-toolbar) {
+	min-height: var(--ob-target);
+	padding: 6px 12px;
+	border-color: var(--ob-divider);
+	background: var(--ob-section);
+}
+
+.gy-ob-view .gy-browser-toolbar { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto; }
+.gy-ob-view .gy-browser-toolbar button { min-width: 32px; padding-inline: 8px; }
+.gy-ob-view .gy-browser-toolbar input { min-width: 0; }
+.gy-ob-view :is(.gy-file-tree, .gy-git-list, .gy-review-turns, .gy-studio-list) { background: var(--ob-section); }
+.gy-ob-view .gy-file-toolbar { justify-content: space-between; }
+.gy-ob-view .gy-file-toolbar h2 { font-weight: 600; }
+.gy-ob-view .gy-file-back { display: none; }
+.gy-ob-view [data-file-bar] { flex-wrap: wrap; }
+.gy-ob-view [data-file-bar] > span:first-child { min-width: 12ch; }
+.gy-ob-view .gy-sessions-list { gap: 0; }
+.gy-ob-view .gy-sessions-list > button { border: 0; border-radius: 0; border-block-end: 1px solid var(--ob-divider); padding-block: 12px; background: var(--ob-background) !important; }
+.gy-ob-view .gy-sessions-list > button:hover { background: var(--ob-hover) !important; }
+.gy-ob-view .gy-review-turns [aria-current="true"] { background: var(--ob-selected) !important; }
+
+.gy-ob-view .gy-plan-document { max-width: 82ch; margin-inline: auto; padding: 18px 20px; }
+.gy-ob-view .gy-plan-toolbar-title { display: none; }
+.gy-ob-view .gy-plan-section .gy-card-body { padding: 12px 0; }
+.gy-ob-view .gy-plan-section textarea { border-radius: var(--ob-radius); }
+.gy-ob-view .gy-plan-section + .gy-plan-section { margin-block-start: 18px; }
+.gy-ob-view .gy-plan-decision { min-height: 52px; padding-inline: 12px; }
+
+.gy-ob-view .gy-settings-layout { flex-direction: row; }
+.gy-ob-view .gy-settings-nav { display: block; width: 215px; padding: 6px; background: var(--ob-section) !important; }
+.gy-ob-view [data-settings-section] {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	width: 100%;
+	min-height: var(--ob-target);
+	border-radius: var(--ob-radius);
+	font: 600 0.91em / 1.2 var(--ob-ui-font);
+	text-transform: none;
+	letter-spacing: normal;
+	cursor: pointer;
+}
+
+.gy-ob-view [data-settings-section]:hover { background: var(--ob-hover); }
+.gy-ob-view [data-settings-section][aria-current="true"] { background: var(--ob-selected); }
+.gy-ob-view .gy-settings-chevron { flex-shrink: 0; color: var(--text-dim); }
+.gy-ob-view .gy-settings-heading h2 { font-size: 1.1em; font-weight: 600; }
+.gy-ob-view .gy-settings-back { display: none; }
+
+.gy-ob-view :is(.gy-jobs-list, .gy-tasks-list, .gy-agent-list, .gy-event-list, .gy-objective-list) { padding-inline: clamp(6px, 2vw, 24px); }
+.gy-ob-view :is(.gy-jobs-list, .gy-tasks-list, .gy-agent-list, .gy-objective-list) .gy-row { gap: 10px; flex-wrap: wrap; }
+.gy-ob-view :is(.gy-jobs-list, .gy-tasks-list, .gy-agent-list, .gy-objective-list) .gy-section { border-top: 0; margin-block-start: 12px; }
+.gy-ob-view .gy-agent-list .gy-card-head { min-height: 44px; }
+.gy-ob-view .gy-activity-toolbar [aria-pressed="true"] { border-color: var(--ob-focus); }
+.gy-ob-view .react-flow { --xy-background-color: var(--ob-background); --xy-controls-button-background-color: var(--ob-section); --xy-controls-button-color: var(--text); --xy-minimap-background-color: var(--ob-section); }
+.gy-ob-view .react-flow__node.gy-node { border-radius: var(--ob-radius); box-shadow: none; }
+.gy-ob-view .gy-openui { font-family: var(--ob-ui-font); }
+
+@container ob-view (max-width: 580px) {
+	.gy-ob-view .gy-file-layout { display: block; }
+	.gy-ob-view .gy-file-layout > :is(.gy-file-tree, .gy-file-document) { width: 100%; height: 100%; border: 0; }
+	.gy-ob-view .gy-file-layout[data-show-tree="true"] .gy-file-document,
+	.gy-ob-view .gy-file-layout[data-show-tree="false"] .gy-file-tree { display: none; }
+	.gy-ob-view .gy-file-back { display: flex; flex-shrink: 0; justify-content: flex-start; background: var(--ob-section); border-bottom: 1px solid var(--ob-divider); }
+	.gy-ob-view .gy-settings-layout { display: block; }
+	.gy-ob-view .gy-settings-layout > :is(.gy-settings-nav, .gy-settings-detail) { width: 100%; height: 100%; border: 0; }
+	.gy-ob-view .gy-settings-layout[data-view="detail"] .gy-settings-nav,
+	.gy-ob-view .gy-settings-layout[data-view="sections"] .gy-settings-detail { display: none; }
+	.gy-ob-view .gy-settings-back { display: flex; }
+	.gy-ob-view .gy-settings-heading { padding-block: 0; padding-inline: 0 10px; }
+	.gy-ob-view .gy-chat-transcript { padding-inline: 7px; }
+	.gy-ob-view .gy-chat-compose-region { padding-inline: 6px; }
+	.gy-ob-view .gy-ob-thinking, .gy-ob-view .gy-ob-session-status small { display: none; }
+	.gy-ob-view .gy-sessions-toolbar { flex-wrap: wrap; }
+	.gy-ob-view .gy-sessions-toolbar select { max-width: 100%; }
+	.gy-ob-view .gy-studio-layout { flex-direction: column; }
+	.gy-ob-view .gy-studio-list { width: 100%; max-height: 40%; border-inline-end: 0; border-block-end: 1px solid var(--border-strong); }
+	.gy-ob-view .gy-plan-document { padding-inline: 12px; }
+}

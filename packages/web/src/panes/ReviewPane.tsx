@@ -5,6 +5,7 @@
  * revert whole files or single hunks. Clicking a line number adds a comment; the comments
  * go to the chat's composer as one message.
  */
+import { confirmWorkspaceAction, promptWorkspace } from "../store/workspace-dialogs";
 import type { GitDiff, PaneSpec, ReviewChanges, ReviewFile } from "@gyre/protocol";
 import { FileDiff, Loader2, MessageSquarePlus, RefreshCw, Send, Undo2, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -96,7 +97,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 		async (file: ReviewFile, hunkId?: string) => {
 			if (!base || !turn?.before) return;
 			const what = hunkId ? `this hunk of ${file.path}` : file.status === "A" ? `${file.path} (it will be deleted)` : file.path;
-			if (!confirm(`Revert ${what} to how it was before turn ${turn.n}? This changes the work tree and cannot be undone.`)) return;
+			if (!await confirmWorkspaceAction(`Revert ${what} to how it was before turn ${turn.n}? This changes the work tree and cannot be undone.`, "Revert changes")) return;
 			setBusy(true);
 			setError(null);
 			try {
@@ -111,10 +112,10 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 		[base, turn],
 	);
 
-	const addComment = (line: number) => {
+	const addComment = async (line: number) => {
 		// Only against the diff on screen: it must be the selected file's, in this range.
 		if (!turn || !selectedPath || diff?.path !== selectedPath) return;
-		const text = prompt(`Comment on ${selectedPath}:${line}`);
+		const text = await promptWorkspace(`Comment on ${selectedPath}:${line}`, "Add comment");
 		if (!text?.trim()) return;
 		setComments(list => [...list, { id: crypto.randomUUID(), turn: turn.n, path: selectedPath, line, text }]);
 	};
@@ -139,7 +140,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 
 	return (
 		<div ref={rootRef} className={`flex h-full min-h-0 ${narrow ? "flex-col" : ""}`} style={{ background: "var(--panel)" }} data-review-pane>
-			<div className={`${narrow ? "max-h-40 border-b" : "w-56 border-r"} shrink-0 overflow-auto`} style={{ borderColor: "var(--border-strong)" }}>
+			<div className={`gy-review-turns ${narrow ? "max-h-40 border-b" : "w-56 border-r"} shrink-0 overflow-auto`} style={{ borderColor: "var(--border-strong)" }}>
 				{turns.map(t => (
 					<button
 						type="button"
@@ -148,6 +149,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 						style={t.n === turn?.n ? { background: "var(--tint-tool)" } : undefined}
 						onClick={() => setSelectedN(t.n)}
 						data-turn={t.n}
+						aria-current={t.n === turn?.n ? "true" : undefined}
 					>
 						<div className="min-w-0 flex-1">
 							<div className="truncate text-[12.5px]" style={t.after && !turnChanged(t) ? { color: "var(--muted)" } : undefined}>
@@ -162,7 +164,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 			</div>
 
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<div className="gy-section flex-wrap gap-1.5">
+				<div className="gy-review-toolbar gy-section flex-wrap gap-1.5">
 					<span className="normal-case tracking-normal">Turn #{turn?.n}</span>
 					<div className="ml-auto flex gap-1 font-normal normal-case tracking-normal">
 						<button

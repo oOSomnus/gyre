@@ -5,6 +5,7 @@ import { gateway } from "../lib/gateway";
 import type { SlashCommand } from "../lib/omp";
 import { useApp } from "../store/app";
 import { useChats } from "../store/chats";
+import { readComposerDraft, updateComposerDraft, useComposerDraft } from "../store/composer-drafts";
 import { findLocalCommand, localCommands } from "./localCommands";
 
 function fileToImage(file: File): Promise<PromptImage> {
@@ -43,12 +44,10 @@ function matchCommands(commands: SlashCommand[], query: string): SlashCommand[] 
 export function Composer({ chatId, focused }: { chatId: string; focused: boolean }) {
 	const chat = useChats(s => s.chats[chatId]);
 	const fontSize = useApp(s => s.fontSize);
-	const [text, setText] = useState("");
-	const [images, setImages] = useState<PromptImage[]>([]);
-	const imageDraft = useRef(0);
+	const layoutMode = useApp(s => s.layoutMode);
+	const { text, images, sending } = useComposerDraft(chatId);
+	const setText = (value: string) => updateComposerDraft(chatId, draft => ({ ...draft, text: value }));
 	const [selected, setSelected] = useState(0);
-	const [sending, setSending] = useState(false);
-	const inFlight = useRef(false);
 	const ref = useRef<HTMLTextAreaElement>(null);
 	const busy = chat?.busy ?? false;
 	const ready = chat?.info.status === "ready";
@@ -58,19 +57,20 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 	useEffect(() => {
 		if (chat?.editorInject && useChats.getState().chats[chatId]?.editorInject === chat.editorInject) {
 			const { text: injected, append, images: restoredImages } = chat.editorInject;
-			setText(prev => (append && prev.trim() ? `${prev.trimEnd()}\n\n${injected}` : injected));
-			if (restoredImages) {
-				imageDraft.current += 1;
-				setImages(restoredImages);
-			}
+			updateComposerDraft(chatId, draft => ({
+				...draft,
+				text: append && draft.text.trim() ? `${draft.text.trimEnd()}\n\n${injected}` : injected,
+				images: restoredImages ?? draft.images,
+				imageRevision: draft.imageRevision + (restoredImages ? 1 : 0),
+			}));
 			ref.current?.focus();
 			if (useChats.getState().chats[chatId]?.editorInject === chat.editorInject) useChats.getState().patch(chatId, { editorInject: undefined });
 		}
 	}, [chatId, chat?.editorInject]);
 
 	useEffect(() => {
-		if (focused) ref.current?.focus();
-	}, [focused]);
+		if (focused && layoutMode === "classic") ref.current?.focus();
+	}, [focused, layoutMode]);
 
 	// Autosize
 	useEffect(() => {
@@ -88,16 +88,12 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 	useEffect(() => setSelected(0), [slashQuery]);
 
 	const send = async (mode: "prompt" | "steer" | "followUp" = busy ? "steer" : "prompt") => {
-		const message = text.trim();
-		if (inFlight.current || (!message && images.length === 0) || !ready || rewinding) return;
-		const local = images.length === 0 || /^\/rewind(?:\s|$)/.test(message) ? findLocalCommand(chatId, message) : undefined;
-		inFlight.current = true;
-		const submittedText = text;
-		const submittedImages = images;
-		setText("");
-		if (!local) setImages([]);
-		setSending(true);
-		const payload = images.length > 0 ? { images } : {};
+		const draft = readComposerDraft(chatId);
+		const message = draft.text.trim();
+		if (draft.sending || (!message && draft.images.length === 0) || !ready || rewinding) return;
+		const local = draft.images.length === 0 || /^\/rewind(?:\s|$)/.test(message) ? findLocalCommand(chatId, message) : undefined;
+		updateComposerDraft(chatId, current => ({ ...current, text: "", sending: true, images: local ? current.images : [] }));
+		const payload = draft.images.length > 0 ? { images: draft.images } : {};
 		try {
 			if (local) {
 				await local();
@@ -106,19 +102,24 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 			if (mode === "prompt") await gateway.rpc(chatId, { type: "prompt", message, ...payload });
 			else await gateway.rpc(chatId, { type: "prompt", message, streamingBehavior: mode, ...payload });
 		} catch (error) {
-			setText(current => (current ? `${submittedText}\n${current}` : submittedText));
-			if (!local) setImages(current => [...submittedImages, ...current]);
-			useChats.getState().apply(chatId, { type: "notice", level: "error", message: String((error as Error).message) });
+			if (readComposerDraft(chatId).sending) {
+				updateComposerDraft(chatId, current => ({
+					...current,
+					text: current.text ? `${draft.text}\n${current.text}` : draft.text,
+					images: local ? current.images : [...draft.images, ...current.images],
+				}));
+				useChats.getState().apply(chatId, { type: "notice", level: "error", message: String((error as Error).message) });
+			}
 		} finally {
-			inFlight.current = false;
-			setSending(false);
+			updateComposerDraft(chatId, current => current.sending ? { ...current, sending: false } : current);
 		}
 	};
 
 	const addImages = async (files: File[]) => {
-		const draft = imageDraft.current;
+		const revision = readComposerDraft(chatId).imageRevision;
 		const added = await Promise.all(files.map(fileToImage));
-		setImages(current => (draft === imageDraft.current ? [...current, ...added] : current));
+		if (!useApp.getState().workspaces.some(ws => ws.panes[chatId])) return;
+		updateComposerDraft(chatId, current => revision === current.imageRevision ? { ...current, images: [...current.images, ...added] } : current);
 	};
 
 	const accept = (cmd: SlashCommand) => {
@@ -191,7 +192,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 								type="button"
 								className="absolute -right-1 -top-1 rounded-full p-0.5"
 								style={{ background: "var(--panel-3)" }}
-								onClick={() => setImages(imgs => imgs.filter((_, j) => j !== i))}
+								onClick={() => updateComposerDraft(chatId, current => ({ ...current, images: current.images.filter((_, j) => j !== i) }))}
 							>
 								<X size={10} />
 							</button>
@@ -200,10 +201,11 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 				</div>
 			)}
 
-			<div className="gy-composer" style={focused ? { boxShadow: "2px 2px 0 var(--border-strong)" } : undefined}>
+			<div className="gy-composer" style={focused && layoutMode === "classic" ? { boxShadow: "2px 2px 0 var(--border-strong)" } : undefined}>
 				<textarea
 					ref={ref}
 					data-composer={chatId}
+					aria-label="Message to agent"
 					rows={1}
 					value={text}
 					disabled={!ready}
@@ -272,7 +274,7 @@ export function Composer({ chatId, focused }: { chatId: string; focused: boolean
 				)}
 				<button
 					type="button"
-					className="gy-btn mb-0.5"
+					className={layoutMode === "openbridge" ? "gy-btn primary" : "gy-btn mb-0.5"}
 					disabled={!ready || rewinding || sending || (!text.trim() && images.length === 0)}
 					onClick={() => void send()}
 					data-jump="send"

@@ -27,7 +27,7 @@ export function EventsPane({ pane }: { pane: PaneSpec }) {
 
 	return (
 		<div className="flex h-full flex-col" data-pane-kind={pane.kind}>
-			<div className="flex items-center gap-2 border-b p-2" style={{ borderColor: "var(--border)" }}>
+			<div className="gy-activity-toolbar flex items-center gap-2 border-b p-2" style={{ borderColor: "var(--border)" }}>
 				<select className="gy-input" value={chatId} onChange={e => setChatId(e.target.value)}>
 					{chatPanes.map(p => (
 						<option key={p.id} value={p.id}>
@@ -40,7 +40,7 @@ export function EventsPane({ pane }: { pane: PaneSpec }) {
 					<input type="checkbox" checked={hideDeltas} onChange={e => setHideDeltas(e.target.checked)} /> hide deltas
 				</label>
 			</div>
-			<div className="min-h-0 flex-1 overflow-auto font-mono text-[11.5px]">
+			<div className="gy-event-list min-h-0 flex-1 overflow-auto font-mono text-[11.5px]">
 				{shown.map(({ frame, ts, i }) => (
 					<div key={i} className="border-b" style={{ borderColor: "var(--border)" }}>
 						<button type="button" className="flex w-full gap-3 px-3 py-1 text-left hover:bg-[var(--panel-2)]" onClick={() => setOpen(open === i ? null : i)}>

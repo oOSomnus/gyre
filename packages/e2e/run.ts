@@ -49,6 +49,7 @@ page.on("pageerror", err => consoleErrors.push(String(err)));
 await step("loads and authenticates", async () => {
 	await page.goto(`${url}/#token=${token}`);
 	await page.getByText("Gyre", { exact: true }).first().waitFor({ timeout: 15_000 });
+	if (await page.locator("html").getAttribute("data-layout") !== "classic") throw new Error("Classic is not the default layout");
 });
 
 await step("adds a project via the welcome dialog", async () => {
@@ -152,6 +153,49 @@ await step("terminal pane runs a shell", async () => {
 	await page.keyboard.type("echo gyre-$((40+2))\n");
 	await page.getByText("gyre-42").first().waitFor({ timeout: 10_000 });
 	await shot(page, "09-terminal");
+});
+
+async function chooseLayout(layout: "Classic" | "OpenBridge") {
+	await page.keyboard.press("Control+k");
+	await page.getByPlaceholder(/Type a command/).fill(`Layout: ${layout}`);
+	await page.keyboard.press("Enter");
+	await page.waitForFunction(value => document.documentElement.dataset.layout === value, layout.toLowerCase());
+}
+
+await step("OpenBridge splits pages and keeps the live draft, shell, and Classic tile geometry", async () => {
+	const composer = page.locator("[data-composer]").first();
+	const terminal = page.locator(".xterm").first();
+	const chatId = await composer.getAttribute("data-composer");
+	const grid = () => page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().activeWorkspace().layout);
+	const savedGrid = await grid();
+	await composer.fill("Unsent draft survives layout changes");
+	await terminal.click();
+	await page.keyboard.type("export GYRE_LAYOUT_TEST=alive\n");
+	try {
+		await chooseLayout("OpenBridge");
+		await page.getByTestId("openbridge-topbar").waitFor();
+		await page.getByRole("navigation", { name: "Application pages" }).waitFor();
+		await page.getByRole("button", { name: "Open alongside" }).click();
+		await page.locator(`[role="menuitem"][data-view-target="${chatId}"]`).click();
+		await page.locator('.gy-ob-view-surface[data-split="true"]').waitFor();
+		if (await composer.inputValue() !== "Unsent draft survives layout changes") throw new Error("layout switch lost the draft");
+		await terminal.click();
+		await page.keyboard.type("echo layout-$GYRE_LAYOUT_TEST\n");
+		await page.getByText("layout-alive", { exact: true }).first().waitFor({ timeout: 5000 });
+		await shot(page, "openbridge-chat-terminal");
+		await page.setViewportSize({ width: 750, height: 900 });
+		await page.locator('.gy-ob-view-surface[data-split="false"]').waitFor();
+		await page.locator(`#ob-tab-${chatId}`).click();
+		if (await composer.inputValue() !== "Unsent draft survives layout changes") throw new Error("tab switch lost the draft");
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.locator('.gy-ob-view-surface[data-split="true"]').waitFor();
+		if (JSON.stringify(await grid()) !== JSON.stringify(savedGrid)) throw new Error("OpenBridge rewrote the Classic grid");
+	} finally {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await chooseLayout("Classic");
+		if (await composer.inputValue() !== "Unsent draft survives layout changes") throw new Error("switching back lost the draft");
+		await composer.fill("");
+	}
 });
 
 await step("file pane shows project files in Monaco", async () => {
@@ -548,6 +592,148 @@ await step("layout persists across reload", async () => {
 	await page.locator("[data-composer]:not([disabled])").first().waitFor({ timeout: 20_000 });
 	if (await page.getByText("omp is not running").isVisible()) throw new Error("chat process was lost on reload");
 	await shot(page, "13-after-reload");
+});
+
+await step("OpenBridge workspace drawer and live plan routing", async () => {
+	const chatId = await chatIdOf();
+	const originalWorkspace = await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().activeWorkspaceId as string);
+	let temporaryWorkspace: string | undefined;
+	try {
+		await chooseLayout("OpenBridge");
+		await page.setViewportSize({ width: 1100, height: 900 });
+		const nav = page.getByRole("button", { name: "Application navigation" });
+		await nav.press("Enter");
+		const drawer = page.getByRole("dialog", { name: "Application navigation" });
+		await drawer.getByRole("navigation", { name: "Workspaces" }).locator('[aria-current="true"]').waitFor();
+		const settings = await drawer.getByRole("button", { name: "Settings", exact: true }).boundingBox();
+		if (!settings || settings.y + settings.height > 900) throw new Error("drawer Settings is clipped");
+		await shot(page, "openbridge-workspaces");
+		await page.keyboard.press("Escape");
+		await nav.and(page.locator(":focus")).waitFor({ timeout: 3000 });
+		await page.keyboard.press("Alt+w");
+		await page.locator(".gy-mark").first().waitFor();
+		await page.keyboard.press("Escape");
+		await nav.click();
+		await drawer.getByRole("button", { name: "New workspace" }).click();
+		temporaryWorkspace = await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().activeWorkspaceId as string);
+		await page.evaluate(id => {
+			const chat = (window as unknown as { __gyre: Mc }).__gyre.useChats.getState();
+			const plan = { phase: "reviewing", title: "OpenBridge plan", planContent: "# Test the new layout\n\nKeep the current workspace in view.", revision: 10, updatedAt: Date.now() };
+			chat.apply(id, { type: "extension_ui_request", id: "openbridge-test-plan", method: "setWidget", widgetKey: "gyre.plan", widgetLines: [JSON.stringify(plan)] });
+		}, chatId);
+		await page.keyboard.press("Alt+n");
+		const attention = page.locator('[data-notification-center] [data-attention="plan"]');
+		await attention.getByText("OpenBridge plan", { exact: true }).waitFor();
+		if ((await page.locator('[data-pane][data-kind="plan"]').count()) !== 0) throw new Error("background plan changed the current workspace");
+		await attention.click();
+		const planPane = page.locator('[data-pane][data-kind="plan"]');
+		await planPane.getByText("Keep the current workspace in view.").waitFor();
+		await planPane.and(page.locator(":focus")).waitFor();
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await shot(page, "openbridge-plan");
+		await planPane.getByRole("button", { name: "Close view", exact: true }).click();
+	} finally {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.keyboard.press("Escape");
+		await page.evaluate(([workspace, temp, id]) => {
+			const mc = (window as unknown as { __gyre: Mc }).__gyre;
+			mc.useChats.getState().apply(id, { type: "extension_ui_request", id: "openbridge-test-plan-clear", method: "setWidget", widgetKey: "gyre.plan" });
+			if (temp && temp !== workspace) mc.useApp.getState().deleteWorkspace(temp);
+			mc.useApp.getState().switchWorkspace(workspace);
+		}, [originalWorkspace, temporaryWorkspace, chatId] as const);
+	}
+});
+
+await step("OpenBridge palettes persist separately and Settings uses mobile master–detail", async () => {
+	let settingsId: string | undefined;
+	try {
+		await chooseLayout("OpenBridge");
+		await page.getByRole("navigation", { name: "Application pages" }).getByRole("button", { name: "Chat", exact: true }).click();
+		for (const theme of ["openbridge-bright", "openbridge-day", "openbridge-dusk", "openbridge-night"] as const) {
+			await page.getByRole("button", { name: "Display palette", exact: true }).click();
+			if (await page.getByTestId("menu-theme-graphite").count()) throw new Error("Classic palette offered in OpenBridge");
+			await page.getByTestId(`menu-theme-${theme}`).click();
+			await page.waitForFunction(id => document.documentElement.dataset.theme === id, theme);
+			const placeholderContrast = await page.locator("[data-composer]").first().evaluate(node => {
+				const luminance = (rgb: string) => {
+					const channels = (rgb.match(/[\d.]+/g) ?? []).map(value => Number(value) / 255);
+					const linear = channels.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+					return linear[0]! * 0.2126 + linear[1]! * 0.7152 + linear[2]! * 0.0722;
+				};
+				const placeholder = getComputedStyle(node, "::placeholder");
+				if (!placeholder.color.startsWith("rgb(") || placeholder.opacity !== "1") return 0;
+				const text = luminance(placeholder.color);
+				const surface = luminance(getComputedStyle(node.closest(".gy-composer")!).backgroundColor);
+				return (Math.max(text, surface) + 0.05) / (Math.min(text, surface) + 0.05);
+			});
+			if (!(placeholderContrast >= 4.5)) throw new Error(`composer placeholder contrast is too low in ${theme}`);
+			await shot(page, `openbridge-${theme}-desktop`);
+		}
+		await page.reload();
+		await page.getByTestId("openbridge-topbar").waitFor();
+		await page.waitForFunction(() => document.documentElement.dataset.theme === "openbridge-night");
+		await page.setViewportSize({ width: 390, height: 844 });
+		settingsId = await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().addPane({ kind: "settings", section: "general" }));
+		const setting = page.getByLabel("Layout", { exact: true });
+		await setting.waitFor();
+		await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().setFontSize(24));
+		await page.waitForFunction(() => {
+			const list = document.querySelector('[aria-label="Open views"]');
+			const tab = list?.querySelector('[aria-selected="true"]');
+			if (!tab || !list || tab.textContent?.trim() !== "Settings") return false;
+			const selected = tab.getBoundingClientRect();
+			const strip = list.getBoundingClientRect();
+			return selected.left >= strip.left - 1 && selected.right <= strip.right + 1;
+		});
+		await shot(page, "openbridge-night-mobile");
+		if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("mobile layout overflows the viewport");
+		await page.getByRole("button", { name: "All settings sections" }).click();
+		await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "General", exact: true }).click();
+		await setting.selectOption("classic");
+		if (await page.locator("html").getAttribute("data-theme") !== "graphite") throw new Error("switching back did not restore the Classic theme");
+		await page.evaluate(() => localStorage.setItem("gyre.layout", "invalid"));
+		await page.reload();
+		await page.waitForFunction(() => document.documentElement.dataset.layout === "classic");
+		if (await page.locator("html").getAttribute("data-theme") !== "graphite") throw new Error("invalid layout reset the Classic theme");
+	} finally {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.evaluate(id => {
+			const state = (window as unknown as { __gyre: Mc }).__gyre.useApp.getState();
+			if (id) state.closePane(id);
+			state.setFontSize(13.5);
+			state.setLayoutMode("classic");
+			state.setTheme("graphite");
+		}, settingsId);
+	}
+});
+
+await step("OpenBridge Files uses a keyboard-accessible create dialog and mobile tree", async () => {
+	try {
+		await chooseLayout("OpenBridge");
+		await page.getByRole("navigation", { name: "Application pages" }).getByRole("button", { name: "Files", exact: true }).click();
+		const files = page.locator('[data-pane][data-kind="file"]');
+		const create = files.getByRole("button", { name: "New file" });
+		await create.press("Enter");
+		const dialog = page.getByRole("dialog", { name: "New file (path relative to the project)" });
+		await dialog.getByRole("textbox").fill("cancelled-file.txt");
+		await page.keyboard.press("Escape");
+		await dialog.waitFor({ state: "hidden" });
+		await create.and(page.locator(":focus")).waitFor();
+		await page.setViewportSize({ width: 390, height: 844 });
+		const projectFiles = files.getByRole("button", { name: "Project files" });
+		if (await projectFiles.isVisible()) await projectFiles.click();
+		await create.waitFor();
+		const sourceFile = files.getByRole("button", { name: "app.ts", exact: true });
+		if (!await sourceFile.isVisible()) await files.getByRole("button", { name: "src", exact: true }).click();
+		await sourceFile.click();
+		await files.locator(".monaco-editor").waitFor();
+		await projectFiles.click();
+		await create.waitFor();
+	} finally {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.keyboard.press("Escape");
+		await chooseLayout("Classic");
+	}
 });
 
 // Optional: one real model turn (costs a few tokens on the configured provider).

@@ -14,11 +14,14 @@ import { NotificationCenter } from "./NotificationCenter";
 
 const itemCls = "gy-menu-item";
 
-export function NewPaneMenu({ children }: { children: React.ReactNode }) {
-	const { projects, addPane, setAddProjectOpen, activeWorkspace } = useApp();
-	const focused = activeWorkspace()?.focusedPaneId;
-	const focusedProject = focused ? activeWorkspace()?.panes[focused]?.projectId : undefined;
+export function NewPaneMenu({ children, onAction }: { children: React.ReactNode; onAction?: () => void }) {
+	const { projects, addPane, setAddProjectOpen, focusedPane } = useApp();
+	const focusedProject = focusedPane()?.projectId;
 	const kinds = (Object.keys(PANE_META) as PaneKind[]).filter(k => PANE_META[k].creatable);
+	const run = (action: () => void) => {
+		onAction?.();
+		action();
+	};
 	return (
 		<Dropdown.Root>
 			<Dropdown.Trigger asChild>{children}</Dropdown.Trigger>
@@ -35,7 +38,7 @@ export function NewPaneMenu({ children }: { children: React.ReactNode }) {
 								<Dropdown.Portal>
 									<Dropdown.SubContent className="gy-menu min-w-48">
 										{projects.map(project => (
-											<Dropdown.Item key={project.id} className={itemCls} onSelect={() => addPane({ kind, projectId: project.id })}>
+											<Dropdown.Item key={project.id} className={itemCls} onSelect={() => run(() => addPane({ kind, projectId: project.id }))}>
 												{project.name}
 												{project.id === focusedProject && <span className="gy-label ml-auto">current</span>}
 											</Dropdown.Item>
@@ -48,17 +51,17 @@ export function NewPaneMenu({ children }: { children: React.ReactNode }) {
 								key={kind}
 								className={itemCls}
 								disabled={needsProject && projects.length === 0}
-								onSelect={() => addPane({ kind, projectId: focusedProject ?? projects[0]?.id })}
+								onSelect={() => run(() => addPane({ kind, projectId: focusedProject ?? projects[0]?.id }))}
 							>
 								<Icon size={14} /> {title}
 							</Dropdown.Item>
 						);
 					})}
 					<Dropdown.Separator className="my-1 h-px" style={{ background: "var(--border-strong)" }} />
-					<Dropdown.Item className={itemCls} onSelect={() => setAddProjectOpen(true)}>
+					<Dropdown.Item className={itemCls} onSelect={() => run(() => setAddProjectOpen(true))}>
 						<FolderPlus size={14} /> Add project…
 					</Dropdown.Item>
-					<Dropdown.Item className={itemCls} onSelect={() => addPane({ kind: "settings", section: "projects" })}>
+					<Dropdown.Item className={itemCls} onSelect={() => run(() => addPane({ kind: "settings", section: "projects" }))}>
 						<FolderCog size={14} /> Manage projects…
 					</Dropdown.Item>
 				</Dropdown.Content>
@@ -68,7 +71,7 @@ export function NewPaneMenu({ children }: { children: React.ReactNode }) {
 }
 
 /** Shown while omp cannot start chats; opens the setup guidance. */
-function OmpSetupChip() {
+export function OmpSetupChip() {
 	const status = useOmpStatus(s => s.status);
 	const addPane = useApp(s => s.addPane);
 	if (!needsSetup(status)) return null;
@@ -131,9 +134,35 @@ export function Minimap({ ws, active, onClick }: { ws: Workspace; active: boolea
 	);
 }
 
+function ThemeMenuItems() {
+	const theme = useApp(s => s.theme);
+	const setTheme = useApp(s => s.setTheme);
+	return (
+		<>
+			<Dropdown.Label className="gy-menu-section px-2 pt-1 pb-0.5 font-mono text-[9.5px] tracking-[0.16em] uppercase" style={{ color: "var(--muted)" }}>
+				Theme
+			</Dropdown.Label>
+			<Dropdown.RadioGroup value={theme} onValueChange={value => isThemeId(value) && setTheme(value)} className="grid grid-cols-2">
+				{["Light", "Dark"].map(scheme => (
+					<span key={scheme} className="gy-menu-section px-2 pb-0.5 pl-7 font-mono text-[9px] tracking-[0.14em] uppercase" style={{ color: "var(--muted)" }}>
+						{scheme}
+					</span>
+				))}
+				{THEME_ORDER.map(id => (
+					<Dropdown.RadioItem key={id} value={id} className={itemCls} data-testid={`menu-theme-${id}`}>
+						<span className="w-3 shrink-0 text-center" aria-hidden>{theme === id ? "●" : ""}</span>
+						<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{THEMES[id].label}</span>
+						<ThemeSwatch theme={THEMES[id]} height={8} />
+					</Dropdown.RadioItem>
+				))}
+			</Dropdown.RadioGroup>
+		</>
+	);
+}
+
 export function TopBar() {
 	const app = useApp();
-	const { workspaces, activeWorkspaceId, switchWorkspace, createWorkspace, renameWorkspace, deleteWorkspace, theme, setTheme, jumpMode, setJumpMode, kbdMode, setKbdMode, openPalette } = app;
+	const { workspaces, activeWorkspaceId, switchWorkspace, createWorkspace, renameWorkspace, deleteWorkspace, jumpMode, setJumpMode, kbdMode, setKbdMode, openPalette } = app;
 	const [editing, setEditing] = useState(false);
 	const conn = useConnectionState();
 	const active = workspaces.find(ws => ws.id === activeWorkspaceId);
@@ -236,23 +265,7 @@ export function TopBar() {
 										</Dropdown.Item>
 									)}
 									<Dropdown.Separator className="my-1 h-px" style={{ background: "var(--border-strong)" }} />
-									<Dropdown.Label className="px-2 pt-1 pb-0.5 font-mono text-[9.5px] tracking-[0.16em] uppercase" style={{ color: "var(--muted)" }}>
-										Theme
-									</Dropdown.Label>
-									<Dropdown.RadioGroup value={theme} onValueChange={value => isThemeId(value) && setTheme(value)} className="grid grid-cols-2">
-										{["Light", "Dark"].map(scheme => (
-											<span key={scheme} className="px-2 pb-0.5 pl-7 font-mono text-[9px] tracking-[0.14em] uppercase" style={{ color: "var(--muted)" }}>
-												{scheme}
-											</span>
-										))}
-										{THEME_ORDER.map(id => (
-											<Dropdown.RadioItem key={id} value={id} className={itemCls} data-testid={`menu-theme-${id}`}>
-												<span className="w-3 shrink-0 text-center" aria-hidden>{theme === id ? "●" : ""}</span>
-												<span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{THEMES[id].label}</span>
-												<ThemeSwatch theme={THEMES[id]} height={8} />
-											</Dropdown.RadioItem>
-										))}
-									</Dropdown.RadioGroup>
+									<ThemeMenuItems />
 								</Dropdown.Content>
 							</Dropdown.Portal>
 						</Dropdown.Root>

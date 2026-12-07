@@ -4,6 +4,7 @@
  * on the next sub-agent spawn. Model routing per agent uses either the file's
  * `model:` field or omp's `task.agentModelOverrides` setting.
  */
+import { confirmWorkspaceAction } from "../store/workspace-dialogs";
 import type { PaneSpec } from "@gyre/protocol";
 import { Bot, Copy, FilePlus2, Save, Send, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -261,7 +262,7 @@ function StudioProject({ projectId, setProjectId }: { projectId?: string; setPro
 	};
 
 	const remove = async (agent: AgentFile) => {
-		if (agent.scope === "bundled" || !confirm(`Delete agent ${agent.name}?`)) return;
+		if (agent.scope === "bundled" || !await confirmWorkspaceAction(`Delete agent ${agent.name}?`, "Delete agent")) return;
 		await api(`/api/agents?scope=${agent.scope}&name=${encodeURIComponent(agent.name)}${projectId ? `&projectId=${projectId}` : ""}`, { method: "DELETE" });
 		await reload();
 		select(null);
@@ -291,10 +292,10 @@ function StudioProject({ projectId, setProjectId }: { projectId?: string; setPro
 	const readOnly = current?.scope === "bundled";
 
 	return (
-		<div className="flex h-full min-h-0" style={{ background: "var(--panel)" }}>
+		<div className="gy-studio-layout flex h-full min-h-0" style={{ background: "var(--panel)" }}>
 			{/* agent list */}
-			<div className="flex w-60 shrink-0 flex-col border-r" style={{ borderColor: "var(--border-strong)" }}>
-				<div className="flex items-center gap-1.5 p-2">
+			<div className="gy-studio-list flex w-60 shrink-0 flex-col border-r" style={{ borderColor: "var(--border-strong)" }}>
+				<div className="gy-activity-toolbar flex items-center gap-1.5 p-2">
 					<select className="gy-input h-7 min-w-0 flex-1 text-[12px]" value={projectId ?? ""} onChange={e => setProjectId(e.target.value || undefined)}>
 						<option value="">No project (user only)</option>
 						{projects.map(p => (

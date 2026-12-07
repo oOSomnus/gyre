@@ -1,6 +1,7 @@
 /** Notification detection from chat-store transitions, and the notification store. */
 import { expect, test } from "bun:test";
-import type { ChatInfo } from "@gyre/protocol";
+import type { ChatInfo, Workspace } from "@gyre/protocol";
+import { pendingAttention } from "../src/lib/notifications";
 
 const g = globalThis as Record<string, unknown>;
 const memoryStorage = () => {
@@ -50,6 +51,23 @@ test("a new dialog needs the user once; a replay of the same one is not new", ()
 	const [n] = detect(chat(), chat({ pendingUi: [ui] }));
 	expect(n).toMatchObject({ kind: "needs-you", title: "Chat needs you", body: "Allow rm?", key: "ui:c:q1" });
 	expect(detect(chat({ pendingUi: [ui] }), chat({ pendingUi: [ui] }))).toEqual([]);
+});
+
+test("live attention lists the current request and plan for chats with a workspace", () => {
+	const workspaces: Workspace[] = [
+		{ id: "a", name: "Main", layout: null, panes: {}, updatedAt: 0 },
+		{ id: "b", name: "Work", layout: null, panes: { c: { id: "c", kind: "chat" }, plan: { id: "plan", kind: "plan", chatId: "c" } }, updatedAt: 0 },
+	];
+	const pendingUi = [
+		{ type: "extension_ui_request" as const, id: "q1", method: "confirm", title: "Earlier question" },
+		{ type: "extension_ui_request" as const, id: "q2", method: "confirm", title: "Current question" },
+	];
+	const plan = { phase: "reviewing" as const, revision: 2, title: "Refactor", updatedAt: 0 };
+	expect(pendingAttention(workspaces, { c: chat({ pendingUi, plan }), orphaned: chat({ pendingUi }) })).toEqual([
+		{ chatId: "c", workspaceName: "Work", kind: "question", title: "Current question" },
+		{ chatId: "c", workspaceName: "Work", kind: "plan", title: "Refactor" },
+	]);
+	expect(pendingAttention(workspaces, { c: chat() })).toEqual([]);
 });
 
 test("a run ending is done, or an error when the last reply failed", () => {

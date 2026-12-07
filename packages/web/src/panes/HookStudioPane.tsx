@@ -4,6 +4,7 @@
  * the module; the editor saves it conditionally on the version read. omp loads hooks
  * when a chat starts, so saving offers to restart the affected chats.
  */
+import { confirmWorkspaceAction } from "../store/workspace-dialogs";
 import type { HookFile, HookPhase, PaneSpec } from "@gyre/protocol";
 import { FilePlus2, Loader2, Plus, RotateCw, Save, Trash2, Webhook, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -152,10 +153,10 @@ function HookStudio({
 	useEffect(() => () => void unsavedPanes.delete(paneId), [paneId]);
 
 	// While a save or delete is in flight the editor stays put: its result belongs to this hook.
-	const confirmDiscard = () => !busy && (!dirty || confirm(`Discard unsaved changes to ${editing?.name}?`));
+	const confirmDiscard = async () => !busy && (!dirty || await confirmWorkspaceAction(`Discard unsaved changes to ${editing?.name}?`, "Discard changes"));
 
-	const startNew = () => {
-		if (!confirmDiscard()) return;
+	const startNew = async () => {
+		if (!await confirmDiscard()) return;
 		editorGeneration.current++;
 		setSection(undefined);
 		setEditing(null);
@@ -242,7 +243,7 @@ function HookStudio({
 	};
 
 	const remove = async () => {
-		if (busy || !editing?.saved || !confirm(`Delete hook ${editing.saved.name}?`)) return;
+		if (busy || !editing?.saved || !await confirmWorkspaceAction(`Delete hook ${editing.saved.name}?`, "Delete hook")) return;
 		const target = editing.saved;
 		const generation = editorGeneration.current;
 		setBusy(true);
@@ -290,13 +291,16 @@ function HookStudio({
 	}, [hooks]);
 
 	return (
-		<div className="flex h-full min-h-0" style={{ background: "var(--panel)" }}>
-			<div className="flex w-60 shrink-0 flex-col border-r" style={{ borderColor: "var(--border-strong)" }}>
-				<div className="flex items-center gap-1.5 p-2">
+		<div className="gy-studio-layout flex h-full min-h-0" style={{ background: "var(--panel)" }}>
+			<div className="gy-studio-list flex w-60 shrink-0 flex-col border-r" style={{ borderColor: "var(--border-strong)" }}>
+				<div className="gy-activity-toolbar flex items-center gap-1.5 p-2">
 					<select
 						className="gy-input h-7 min-w-0 flex-1 text-[12px]"
 						value={projectId ?? ""}
-						onChange={e => confirmDiscard() && setProjectId(e.target.value || undefined)}
+						onChange={async e => {
+							const id = e.target.value || undefined;
+							if (await confirmDiscard()) setProjectId(id);
+						}}
 						disabled={busy}
 					>
 						<option value="">No project (user only)</option>
@@ -334,7 +338,7 @@ function HookStudio({
 									key={keyOf(hook)}
 									className="gy-row w-full text-left"
 									style={editing?.saved && keyOf(editing.saved) === keyOf(hook) ? { background: "var(--tint-tool)" } : undefined}
-									onClick={() => confirmDiscard() && void open(hook)}
+									onClick={async () => { if (await confirmDiscard()) void open(hook); }}
 									title={hook.path}
 								>
 									<Webhook size={13} className="shrink-0" />

@@ -13,8 +13,10 @@ import { create } from "zustand";
 import { readBrowserStorage, writeBrowserStorage } from "../lib/browser-storage";
 import { applyFontSize, FONT_SIZE_KEY, isFontSize, readFontSize } from "../lib/font-size";
 import { api, GatewayError } from "../lib/gateway";
+import { isLayoutMode, LAYOUT_MODE_KEY, readLayoutMode, type LayoutMode } from "../lib/layout-mode";
+import { readOpenBridgeViews, resolveOpenBridgeViews, saveOpenBridgeViews, type OpenBridgeViews } from "../lib/openbridge-views";
 import { closePaneResources } from "./actions";
-import { DEFAULT_THEME, isThemeId, type ThemeId } from "../lib/themes";
+import { DEFAULT_THEME, isOpenBridgePalette, isThemeId, type ThemeId } from "../lib/themes";
 
 export type Theme = ThemeId;
 export type SplitDirection = "row" | "column";
@@ -47,6 +49,8 @@ interface AppStore {
 	workspaces: Workspace[];
 	activeWorkspaceId: string | null;
 	theme: Theme;
+	layoutMode: LayoutMode;
+	openBridgeViews: Record<string, OpenBridgeViews>;
 	fontSize: number;
 	jumpMode: boolean;
 	kbdMode: boolean;
@@ -69,6 +73,7 @@ interface AppStore {
 	renameProject(id: string, name: string): Promise<void>;
 
 	activeWorkspace(): Workspace | null;
+	focusedPane(): PaneSpec | undefined;
 	createWorkspace(name: string): void;
 	switchWorkspace(id: string): void;
 	cycleWorkspace(step: 1 | -1): void;
@@ -79,6 +84,7 @@ interface AppStore {
 	closePane(paneId: string): void;
 	updatePane(paneId: string, patch: Partial<PaneSpec>): void;
 	focusPane(paneId: string): void;
+	openAlongside(paneId: string): void;
 	setSizes(path: number[], sizes: number[]): void;
 	toggleMaximize(paneId: string): void;
 	hidePane(paneId: string): void;
@@ -94,6 +100,7 @@ interface AppStore {
 	revealPane(paneId: string): boolean;
 
 	setTheme(theme: Theme): void;
+	setLayoutMode(layoutMode: LayoutMode): void;
 	setFontSize(size: number): void;
 	setJumpMode(on: boolean): void;
 	setKbdMode(on: boolean): void;
@@ -315,8 +322,15 @@ function readModelPickerView(): ModelPickerView {
 	return readBrowserStorage("gyre.modelPickerView") === "roles" ? "roles" : "models";
 }
 
-export function readTheme(): Theme {
+const OPENBRIDGE_PALETTE_KEY = "gyre.openbridge.palette";
+
+export function readTheme(layoutMode: LayoutMode = readLayoutMode()): Theme {
 	const saved = readBrowserStorage("gyre.theme");
+	if (layoutMode === "openbridge") {
+		const palette = readBrowserStorage(OPENBRIDGE_PALETTE_KEY);
+		if (isOpenBridgePalette(palette)) return palette;
+		return isOpenBridgePalette(saved) ? saved : "openbridge-day";
+	}
 	return isThemeId(saved) ? saved : DEFAULT_THEME;
 }
 
@@ -327,17 +341,22 @@ function normalize(ws: Workspace): Workspace {
 export const useApp = create<AppStore>((set, get) => {
 	const mutate = (workspaceId: string | null | undefined, fn: (ws: Workspace) => Workspace, fit = true) => {
 		if (!workspaceId) return;
-		const { workspaces, gridSize, activeWorkspaceId } = get();
+		const { workspaces, gridSize, activeWorkspaceId, layoutMode } = get();
 		const next = workspaces.map(ws => {
 			if (ws.id !== workspaceId) return ws;
 			const changed = fn(ws);
-			const fitted = fit && ws.id === activeWorkspaceId ? fitWorkspace(changed, gridSize) : changed;
+			const fitted = fit && layoutMode === "classic" && ws.id === activeWorkspaceId ? fitWorkspace(changed, gridSize) : changed;
 			return fitted === ws ? ws : { ...fitted, updatedAt: Date.now() };
 		});
 		set({ workspaces: next });
 		persist(next.find(ws => ws.id === workspaceId));
 	};
 	const mutateActive = (fn: (ws: Workspace) => Workspace, fit = true) => mutate(get().activeWorkspaceId, fn, fit);
+	const setViews = (workspaceId: string, next: OpenBridgeViews) => {
+		const stored = { ...get().openBridgeViews, [workspaceId]: next };
+		set({ openBridgeViews: stored });
+		saveOpenBridgeViews(stored);
+	};
 
 	const detach = (ws: Workspace, paneId: string): Workspace => {
 		const floating = { ...(ws.floating ?? {}) };
@@ -356,6 +375,8 @@ export const useApp = create<AppStore>((set, get) => {
 		workspaces: [],
 		activeWorkspaceId: null,
 		theme: readTheme(),
+		layoutMode: readLayoutMode(),
+		openBridgeViews: readOpenBridgeViews(),
 		fontSize: readFontSize(),
 		jumpMode: false,
 		kbdMode: false,
@@ -410,6 +431,15 @@ export const useApp = create<AppStore>((set, get) => {
 			const { workspaces, activeWorkspaceId } = get();
 			return workspaces.find(ws => ws.id === activeWorkspaceId) ?? null;
 		},
+		focusedPane() {
+			const state = get();
+			const ws = state.activeWorkspace();
+			if (!ws) return undefined;
+			const id = state.layoutMode === "openbridge"
+				? resolveOpenBridgeViews(ws, state.openBridgeViews[ws.id]).focused
+				: ws.focusedPaneId;
+			return id ? ws.panes[id] : undefined;
+		},
 
 		createWorkspace(name) {
 			const ws = newWorkspace(name);
@@ -422,7 +452,7 @@ export const useApp = create<AppStore>((set, get) => {
 			set({ activeWorkspaceId: id, maximizedPaneId: null });
 			writeBrowserStorage("gyre.workspace", id);
 			// The grid size may differ from when this workspace was last laid out.
-			mutateActive(ws => ws);
+			if (get().layoutMode === "classic") mutateActive(ws => ws);
 		},
 
 		cycleWorkspace(step) {
@@ -451,7 +481,10 @@ export const useApp = create<AppStore>((set, get) => {
 				persist(replacement);
 			}
 			const active = get().activeWorkspaceId === id ? (remaining[0]?.id ?? null) : get().activeWorkspaceId;
-			set({ workspaces: remaining, activeWorkspaceId: active });
+			const openBridgeViews = { ...get().openBridgeViews };
+			delete openBridgeViews[id];
+			set({ workspaces: remaining, activeWorkspaceId: active, openBridgeViews });
+			saveOpenBridgeViews(openBridgeViews);
 			void (saving.get(id) ?? Promise.resolve())
 				.then(() => api(`/api/workspaces/${id}`, { method: "DELETE" }))
 				.catch(e => set({ saveError: (e as Error).message }));
@@ -459,11 +492,14 @@ export const useApp = create<AppStore>((set, get) => {
 
 		addPane(spec, opts = {}) {
 			const id = spec.id ?? crypto.randomUUID();
-			const { gridSize } = get();
+			const { gridSize, layoutMode, activeWorkspaceId, openBridgeViews } = get();
+			const openBridge = layoutMode === "openbridge";
+			const workspace = get().activeWorkspace();
+			const view = workspace && resolveOpenBridgeViews(workspace, openBridgeViews[workspace.id]);
 			mutateActive(ws => {
 				const panes = { ...ws.panes, [id]: { ...spec, id } };
 				const lastFocus = { ...(ws.lastFocus ?? {}), [id]: Date.now() };
-				if (opts.floating) {
+				if (opts.floating && !openBridge) {
 					const w = Math.min(560, (gridSize?.w ?? 1200) * 0.6);
 					const h = Math.min(460, (gridSize?.h ?? 800) * 0.7);
 					const z = Math.max(10, ...Object.values(ws.floating ?? {}).map(f => f.z)) + 1;
@@ -474,9 +510,14 @@ export const useApp = create<AppStore>((set, get) => {
 				const layout =
 					opts.nextTo && paneIdsInOrder(ws.layout).includes(opts.nextTo)
 						? insertPane(ws.layout, opts.nextTo, id, opts.direction ?? "row")
-						: autoInsert(base, id, gridSize);
-				return { ...base, layout, lastFocus, focusedPaneId: id };
+						: autoInsert(base, id, openBridge ? null : gridSize);
+				return { ...base, layout, lastFocus, focusedPaneId: openBridge ? ws.focusedPaneId ?? id : id };
 			});
+			if (openBridge && activeWorkspaceId) {
+				const beside = opts.floating || (opts.nextTo && opts.nextTo === view?.primary);
+				if (beside && view?.primary) setViews(activeWorkspaceId, { primary: view.primary, secondary: id, focused: id });
+				else setViews(activeWorkspaceId, { primary: id, secondary: view?.secondary, focused: id });
+			}
 			set({ maximizedPaneId: null });
 			return id;
 		},
@@ -518,6 +559,13 @@ export const useApp = create<AppStore>((set, get) => {
 		focusPane(paneId) {
 			const ws = get().activeWorkspace();
 			if (!ws?.panes[paneId]) return;
+			if (get().layoutMode === "openbridge") {
+				const view = resolveOpenBridgeViews(ws, get().openBridgeViews[ws.id]);
+				if (view.focused === paneId) return;
+				const primary = paneId === view.secondary ? view.primary : paneId;
+				setViews(ws.id, { primary, secondary: view.secondary, focused: paneId });
+				return;
+			}
 			const isHidden = (ws.hidden ?? []).includes(paneId);
 			if (ws.focusedPaneId === paneId && !isHidden) return;
 			if (isHidden) {
@@ -530,6 +578,21 @@ export const useApp = create<AppStore>((set, get) => {
 					: w.floating;
 				return { ...w, focusedPaneId: paneId, floating, lastFocus: { ...(w.lastFocus ?? {}), [paneId]: Date.now() } };
 			}, false);
+		},
+
+		openAlongside(paneId) {
+			const state = get();
+			const ws = state.activeWorkspace();
+			if (state.layoutMode !== "openbridge" || !ws?.panes[paneId]) return;
+			const view = resolveOpenBridgeViews(ws, state.openBridgeViews[ws.id]);
+			if (view.secondary === paneId) {
+				setViews(ws.id, { primary: view.primary, focused: view.primary });
+				return;
+			}
+			const primary = view.primary === paneId
+				? view.secondary ?? Object.keys(ws.panes).find(id => id !== paneId)
+				: view.primary;
+			if (primary) setViews(ws.id, { primary, secondary: paneId, focused: paneId });
 		},
 
 		setSizes(path, sizes) {
@@ -679,6 +742,7 @@ export const useApp = create<AppStore>((set, get) => {
 		},
 
 		setGridSize(w, h) {
+			if (get().layoutMode !== "classic") return;
 			const prev = get().gridSize;
 			if (prev && Math.abs(prev.w - w) < 4 && Math.abs(prev.h - h) < 4) return;
 			set({ gridSize: { w, h } });
@@ -694,9 +758,20 @@ export const useApp = create<AppStore>((set, get) => {
 		},
 
 		setTheme(theme) {
-			writeBrowserStorage("gyre.theme", theme);
+			const openBridge = get().layoutMode === "openbridge";
+			if (openBridge && !isOpenBridgePalette(theme)) return;
+			writeBrowserStorage(openBridge ? OPENBRIDGE_PALETTE_KEY : "gyre.theme", theme);
 			document.documentElement.dataset.theme = theme;
 			set({ theme });
+		},
+		setLayoutMode(layoutMode) {
+			if (!isLayoutMode(layoutMode) || get().layoutMode === layoutMode) return;
+			const theme = readTheme(layoutMode);
+			if (layoutMode === "openbridge") writeBrowserStorage(OPENBRIDGE_PALETTE_KEY, theme);
+			writeBrowserStorage(LAYOUT_MODE_KEY, layoutMode);
+			document.documentElement.dataset.layout = layoutMode;
+			document.documentElement.dataset.theme = theme;
+			set({ layoutMode, theme, gridSize: null, maximizedPaneId: null });
 		},
 		setFontSize(size) {
 			if (!isFontSize(size)) return;
@@ -731,8 +806,7 @@ export const useApp = create<AppStore>((set, get) => {
 
 /** The chat bound to the focused pane: a chat pane itself, or a pane attached to a chat. */
 export function focusedChatId(): string | null {
-	const ws = useApp.getState().activeWorkspace();
-	const pane = ws?.focusedPaneId ? ws.panes[ws.focusedPaneId] : undefined;
+	const pane = useApp.getState().focusedPane();
 	if (pane?.kind === "chat") return pane.id;
 	return pane?.chatId ?? null;
 }

@@ -4,22 +4,23 @@
  * omp hot-reloads, otherwise a chat restart is offered).
  */
 import type { PaneSpec, ProjectUsage } from "@gyre/protocol";
-import { CheckCircle2, Copy, FolderGit2, KeyRound, Loader2, LogOut, MessagesSquare, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronRight, Copy, FolderGit2, KeyRound, Loader2, LogOut, MessagesSquare, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { DEFAULT_FONT_SIZE, FONT_SIZE_STEP, isFontSize, MAX_FONT_SIZE, MIN_FONT_SIZE } from "../lib/font-size";
 import { api, gateway, token } from "../lib/gateway";
+import { isLayoutMode, LAYOUT_MODES } from "../lib/layout-mode";
 import type { ModelPickerRow } from "../lib/omp";
 import { ROLE_EFFORTS, roleSelector, selectorEffort, selectorModel, typedRoleSelector } from "../lib/role-selector";
 import { useFeatures } from "../lib/features";
 import { useRoles, useRolesStore } from "../lib/roles";
 import { useRoutingStore } from "../lib/config-map";
-import { SHORTCUT_HELP } from "../shell/shortcuts";
+import { OPENBRIDGE_SHORTCUT_HELP, SHORTCUT_HELP } from "../shell/shortcuts";
 import { needsSetup, useOmpStatus } from "../lib/ompStatus";
 import { OmpSetupGuide } from "../shell/OmpSetup";
 import { useApp } from "../store/app";
 import { useChats } from "../store/chats";
 import { desktopNotificationsSupported, useNotifications } from "../store/notifications";
-import { THEME_FAMILIES, type ThemeId, THEMES, ThemeSwatch } from "../lib/themes";
+import { OPENBRIDGE_PALETTES, THEME_FAMILIES, type ThemeId, THEMES, ThemeSwatch, isOpenBridgePalette } from "../lib/themes";
 
 const SECTIONS = [
 	["general", "General"],
@@ -64,31 +65,45 @@ function Hint({ children }: { children: ReactNode }) {
 
 export function SettingsPane({ pane }: { pane?: PaneSpec }) {
 	const [section, setSection] = useState<Section>((pane?.section as Section) ?? "general");
+	const [showSection, setShowSection] = useState(Boolean(pane?.section));
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
 	// Opening settings at a section (e.g. "Manage projects…") retargets an existing pane too.
 	useEffect(() => {
-		if (pane?.section) setSection(pane.section as Section);
+		if (pane?.section) {
+			setSection(pane.section as Section);
+			setShowSection(true);
+		}
 	}, [pane?.section]);
 	return (
 		<div className="@container/settings h-full" style={{ background: "var(--panel)" }}>
-			<div className="flex h-full min-h-0 @max-[23em]/settings:flex-col">
+			<div className="gy-settings-layout flex h-full min-h-0 @max-[23em]/settings:flex-col" data-view={showSection ? "detail" : "sections"}>
 				<nav
-					className="w-28 shrink-0 overflow-auto border-r py-1 sm:w-44 @max-[23em]/settings:flex @max-[23em]/settings:w-full @max-[23em]/settings:border-r-0 @max-[23em]/settings:border-b"
+					aria-label="Settings sections"
+					className="gy-settings-nav w-28 shrink-0 overflow-auto border-r py-1 sm:w-44 @max-[23em]/settings:flex @max-[23em]/settings:w-full @max-[23em]/settings:border-r-0 @max-[23em]/settings:border-b"
 					style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}
 				>
 					{SECTIONS.map(([id, label]) => (
 						<button
 							type="button"
 							key={id}
-							onClick={() => setSection(id)}
+							onClick={() => {
+								setSection(id);
+								setShowSection(true);
+							}}
 							className="block w-full px-3 py-1.5 text-left font-mono text-[11.5px] font-semibold tracking-wider uppercase [overflow-wrap:anywhere] @max-[23em]/settings:w-auto @max-[23em]/settings:shrink-0 @max-[23em]/settings:whitespace-nowrap"
-							style={section === id ? { background: "var(--tint-tool)", borderLeft: "3px solid var(--border-strong)" } : { borderLeft: "3px solid transparent" }}
 							data-settings-section={id}
+							aria-current={section === id ? "true" : undefined}
 						>
 							{label}
+							{openBridge && <ChevronRight className="gy-settings-chevron" size={16} aria-hidden />}
 						</button>
 					))}
 				</nav>
-				<div className="min-h-0 min-w-0 flex-1 overflow-auto">
+				<div className="gy-settings-detail min-h-0 min-w-0 flex-1 overflow-auto">
+					{openBridge && <div className="gy-ob-toolbar gy-settings-heading">
+						<button type="button" className="gy-ob-control gy-settings-back" aria-label="All settings sections" onClick={() => setShowSection(false)}><ArrowLeft size={20} /></button>
+						<h2>{SECTIONS.find(([id]) => id === section)?.[1]}</h2>
+					</div>}
 					{section === "general" && <General />}
 					{section === "projects" && <ProjectsSection />}
 					{section === "providers" && <Providers />}
@@ -155,17 +170,27 @@ function Visualizations() {
 }
 
 function General() {
-	const { theme, setTheme } = useApp();
+	const { theme, setTheme, layoutMode } = useApp();
 	const label = "font-mono text-[10px] tracking-[0.16em] uppercase";
 	return (
 		<>
+			<LayoutSetting />
 			<Head>Notifications</Head>
 			<DesktopNotifications />
 			<Head>Visualizations</Head>
 			<Visualizations />
 			<FontSizeSetting />
-			<Head>Theme</Head>
-			<div className="@container">
+			<Head>{layoutMode === "openbridge" ? "Display" : "Theme"}</Head>
+			{layoutMode === "openbridge" ? (
+				<label className="gy-row flex-wrap">
+					Display palette
+					<select className="gy-input" value={theme} onChange={event => {
+						if (isOpenBridgePalette(event.target.value)) setTheme(event.target.value);
+					}}>
+						{OPENBRIDGE_PALETTES.map(id => <option key={id} value={id}>{THEMES[id].shortLabel}</option>)}
+					</select>
+				</label>
+			) : <div className="@container">
 				<div className="grid grid-cols-2 items-stretch gap-2 p-3 @md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
 					<span className="hidden @md:block" />
 					<span className={label} style={{ color: "var(--muted)" }}>
@@ -190,8 +215,30 @@ function General() {
 						)),
 					)}
 				</div>
-			</div>
+			</div>}
 		</>
+	);
+}
+
+function LayoutSetting() {
+	const layout = useApp(s => s.layoutMode);
+	const setLayout = useApp(s => s.setLayoutMode);
+	const id = useId();
+	return (
+		<div className="gy-row flex-wrap text-[12.5px]">
+			<label htmlFor={id}>Layout</label>
+			<select
+				id={id}
+				className="gy-input"
+				value={layout}
+				onChange={event => {
+					const value = event.currentTarget.value;
+					if (isLayoutMode(value)) setLayout(value);
+				}}
+			>
+				{Object.entries(LAYOUT_MODES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+			</select>
+		</div>
 	);
 }
 
@@ -1316,9 +1363,10 @@ function Remote() {
 // ---------------------------------------------------------------- keyboard / about
 
 function Keyboard() {
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
 	return (
 		<>
-			{SHORTCUT_HELP.map(group => (
+			{(openBridge ? OPENBRIDGE_SHORTCUT_HELP : SHORTCUT_HELP).map(group => (
 				<div key={group.title}>
 					<Head>{group.title}</Head>
 					{group.keys.map(([keys, desc]) => (

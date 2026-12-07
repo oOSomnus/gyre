@@ -44,6 +44,22 @@ export const SHORTCUT_HELP: Array<{ title: string; keys: Array<[string, string]>
 	},
 ];
 
+export const OPENBRIDGE_SHORTCUT_HELP = SHORTCUT_HELP.map(group => ({
+	...group,
+	keys: group.keys.flatMap(([keys, description]): Array<[string, string]> => {
+		switch (keys) {
+			case "Shift W A S D":
+			case "Ctrl W A S D":
+			case "H": return [];
+			case "F": return [[keys, "Pin or unpin a view alongside another view"]];
+			case "1…9": return [[keys, "Open the corresponding view tab"]];
+			case "Alt Z":
+			case "Z": return [[keys, "Focus one view or restore the split"]];
+			default: return [[keys, description]];
+		}
+	}),
+}));
+
 function paneRects(): Array<{ id: string; rect: DOMRect }> {
 	return [...document.querySelectorAll<HTMLElement>("[data-pane]")]
 		.filter(el => !el.closest("[data-testid=hidden-bar]"))
@@ -52,7 +68,7 @@ function paneRects(): Array<{ id: string; rect: DOMRect }> {
 
 /** The nearest pane in a direction (geometric, like a tiling WM). */
 export function neighbour(dir: Direction): string | null {
-	const current = useApp.getState().activeWorkspace()?.focusedPaneId;
+	const current = useApp.getState().focusedPane()?.id;
 	const rects = paneRects();
 	const from = rects.find(r => r.id === current)?.rect;
 	if (!from) return rects[0]?.id ?? null;
@@ -79,22 +95,29 @@ export function neighbour(dir: Direction): string | null {
 
 function moveFocus(dir: Direction) {
 	const id = neighbour(dir);
-	if (id) useApp.getState().focusPane(id);
+	if (id) focusFromKeyboard(id);
+}
+
+function focusFromKeyboard(id: string) {
+	const app = useApp.getState();
+	app.focusPane(id);
+	if (app.layoutMode === "openbridge") requestAnimationFrame(() => document.getElementById(`ob-view-${id}`)?.focus());
 }
 
 const WASD: Record<string, Direction> = { w: "up", a: "left", s: "down", d: "right" };
 
-function newPane(kind: "chat" | "terminal") {
+function newPane(kind: "chat" | "terminal", alongside = false) {
 	const app = useApp.getState();
-	const ws = app.activeWorkspace();
-	const focused = ws?.focusedPaneId ? ws.panes[ws.focusedPaneId] : undefined;
-	app.addPane({ kind, projectId: focused?.projectId ?? app.projects[0]?.id });
+	const focused = app.focusedPane();
+	const projectId = focused?.projectId ?? app.projects[0]?.id;
+	app.addPane({ kind, projectId }, alongside && app.layoutMode === "openbridge" ? { nextTo: focused?.id } : undefined);
 }
 
 function handleKbdMode(event: KeyboardEvent): boolean {
 	const app = useApp.getState();
 	const ws = app.activeWorkspace();
-	const focused = ws?.focusedPaneId;
+	const focused = app.focusedPane()?.id;
+	const openBridge = app.layoutMode === "openbridge";
 	const key = event.key.toLowerCase();
 	const isKey = (letter: string) => key === letter || event.code === `Key${letter.toUpperCase()}`;
 	const physical = event.code.startsWith("Key") ? event.code.slice(3).toLowerCase() : "";
@@ -105,7 +128,9 @@ function handleKbdMode(event: KeyboardEvent): boolean {
 	}
 	if (event.altKey || event.metaKey) return false;
 	if (dir) {
-		if (event.ctrlKey && focused) app.resizePane(focused, dir);
+		if (openBridge) {
+			if (!event.ctrlKey && !event.shiftKey) moveFocus(dir);
+		} else if (event.ctrlKey && focused) app.resizePane(focused, dir);
 		else if (event.shiftKey && focused) {
 			const other = neighbour(dir);
 			if (other && paneIdsInOrder(ws?.layout ?? null).includes(other)) app.swapPanes(focused, other);
@@ -114,8 +139,9 @@ function handleKbdMode(event: KeyboardEvent): boolean {
 	}
 	if (event.ctrlKey) return false;
 	if (/^[1-9]$/.test(key)) {
-		const id = numberedPanes(ws)[Number(key) - 1];
-		if (id) app.focusPane(id);
+		const ids = openBridge ? Object.keys(ws?.panes ?? {}) : numberedPanes(ws);
+		const id = ids[Number(key) - 1];
+		if (id) focusFromKeyboard(id);
 		return true;
 	}
 	switch (/^[a-z]$/.test(key) ? key : physical || key) {
@@ -126,10 +152,14 @@ function handleKbdMode(event: KeyboardEvent): boolean {
 			app.cycleWorkspace(1);
 			return true;
 		case "h":
-			if (focused) app.hidePane(focused);
+			if (focused && !openBridge) app.hidePane(focused);
 			return true;
 		case "f":
-			if (focused) ws?.floating?.[focused] ? app.dockPane(focused) : app.floatPane(focused);
+			if (focused) {
+				if (openBridge) app.openAlongside(focused);
+				else if (ws?.floating?.[focused]) app.dockPane(focused);
+				else app.floatPane(focused);
+			}
 			return true;
 		case "z":
 			if (focused) app.toggleMaximize(focused);
@@ -221,7 +251,7 @@ export function installShortcuts(): () => void {
 			return;
 		}
 		if (event.altKey && !mod && isKey("z")) {
-			const id = app.activeWorkspace()?.focusedPaneId;
+			const id = app.focusedPane()?.id;
 			if (id) {
 				stop();
 				app.toggleMaximize(id);
@@ -230,7 +260,7 @@ export function installShortcuts(): () => void {
 		}
 		if (mod && event.shiftKey && key === "enter") {
 			stop();
-			newPane("chat");
+			newPane("chat", true);
 			return;
 		}
 		if (event.altKey && event.shiftKey && /^digit[1-9]$/.test(event.code.toLowerCase())) {

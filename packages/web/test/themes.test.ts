@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildItems, newMotion, parseColor, stepMotion, targetColors, type GyroPalette, type GyroState } from "../src/lib/gyro";
+import { isLayoutMode } from "../src/lib/layout-mode";
 import { DEFAULT_THEME, isThemeId, THEME_FAMILIES, THEME_ORDER, THEMES, type ThemeId } from "../src/lib/themes";
 
 const stylesheets = ["styles.css", "openbridge.css"].map(name => readFileSync(join(import.meta.dir, "../src", name), "utf8"));
@@ -20,6 +21,12 @@ function tokensOf(id: ThemeId): Set<string> {
 }
 
 describe("themes", () => {
+	test("layout modes have independent identifiers from theme families", () => {
+		expect(isLayoutMode("classic")).toBe(true);
+		expect(isLayoutMode("openbridge")).toBe(true);
+		for (const value of [...THEME_ORDER, null, "toString", ""]) expect(isLayoutMode(value)).toBe(false);
+	});
+
 	test("registry and ids", () => {
 		expect(THEME_ORDER).toEqual([
 			"graphite", "carbon", "riso", "blacklight", "greenbar", "phosphor", "dune", "dusk",

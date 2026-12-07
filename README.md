@@ -183,4 +183,4 @@ Pushing a `v*` tag triggers the [release workflow](.github/workflows/release.yml
 
 ## License
 
-Gyre and omp each use the MIT License. The bundled Space Grotesk and JetBrains Mono fonts use the SIL Open Font License. See the [Gyre license](LICENSE) and [omp license](https://github.com/can1357/oh-my-pi/blob/main/LICENSE).
+Gyre and omp each use the MIT License. The bundled Space Grotesk, JetBrains Mono, and Noto Sans fonts use the SIL Open Font License. See the [Gyre license](LICENSE), [omp license](https://github.com/can1357/oh-my-pi/blob/main/LICENSE), and [Noto Sans license](packages/web/public/noto-sans-OFL.txt).

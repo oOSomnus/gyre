@@ -5,7 +5,7 @@
 import { type ChatInfo, type JobInfo, JOBS_WIDGET_KEY, type OmpFrame, PLAN_WIDGET_KEY, type PlanState, type PromptImage, TURNS_WIDGET_KEY, type TurnsState, uiRequestKind } from "@gyre/protocol";
 import { create } from "zustand";
 import { gateway } from "../lib/gateway";
-import { openChatPane } from "./app";
+import { openChatPane, useApp } from "./app";
 import type { AgentMessage, SessionState, SessionStats, SlashCommand, UiRequest } from "../lib/omp";
 import { foldSessionEvent, messagesToView, settleStreaming, type ToolExecution, type TranscriptItem } from "./session-events";
 import { applySubagentEvent, subagentLevel } from "./subagent-transcripts";
@@ -492,13 +492,17 @@ export function forgetChat(chatId: string): void {
  * so a closed chat's exit broadcast cannot bring it back.
  */
 export function wireChatStore({ accepts }: { accepts(chatId: string): boolean }): void {
-	// A newly submitted plan (or a new revision) opens the review pane next to its chat.
+	// In OpenBridge, the pending request stays in Needs attention until opened.
 	useChats.subscribe((state, prev) => {
 		for (const [chatId, chat] of Object.entries(state.chats)) {
 			const after = chat.plan;
 			const before = prev.chats[chatId]?.plan;
 			if (after === before || after?.phase !== "reviewing") continue;
-			if (before?.phase !== "reviewing" || before.revision !== after.revision) queueMicrotask(() => openChatPane("plan", chatId));
+			if (before?.phase !== "reviewing" || before.revision !== after.revision) {
+				queueMicrotask(() => {
+					if (useApp.getState().layoutMode === "classic") openChatPane("plan", chatId);
+				});
+			}
 		}
 	});
 	gateway.on(message => {

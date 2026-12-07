@@ -43,7 +43,7 @@ export function MobileShell() {
 					</div>
 				)}
 			</div>
-			<nav className="gy-chromebar flex h-14 shrink-0 items-stretch gap-1 overflow-x-auto px-1 py-1">
+			<nav aria-label="Open panes" className="gy-chromebar flex h-14 shrink-0 items-stretch gap-1 overflow-x-auto px-1 py-1">
 				{ids.map(id => {
 					const pane = ws.panes[id] as PaneSpec;
 					const Icon = PANE_META[pane.kind]?.icon ?? MessagesSquare;
@@ -66,7 +66,7 @@ export function MobileShell() {
 					);
 				})}
 				<NewPaneMenu>
-					<button type="button" className="gy-chrome-icon h-full w-12">
+					<button type="button" className="gy-chrome-icon h-full w-12" aria-label="New pane">
 						<Plus size={16} />
 					</button>
 				</NewPaneMenu>

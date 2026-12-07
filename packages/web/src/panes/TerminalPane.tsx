@@ -12,6 +12,7 @@ export function TerminalPane({ pane, focused }: { pane: PaneSpec; focused: boole
 	const host = useRef<HTMLDivElement>(null);
 	const termRef = useRef<Terminal | null>(null);
 	const theme = useApp(s => s.theme);
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
 	const [exited, setExited] = useState<number | null>(null);
 	const [nonce, setNonce] = useState(0);
 	const [selection, setSelection] = useState("");
@@ -123,22 +124,28 @@ export function TerminalPane({ pane, focused }: { pane: PaneSpec; focused: boole
 	}, [theme]);
 
 	useEffect(() => {
-		if (focused) termRef.current?.focus();
-	}, [focused]);
+		if (focused && !openBridge) termRef.current?.focus();
+	}, [focused, openBridge]);
+
+	const sendSelection = () => {
+		sendToChat(`Terminal output:\n\n\`\`\`\n${selection.trimEnd()}\n\`\`\`\n`, pane.projectId);
+		termRef.current?.clearSelection();
+	};
 
 	return (
-		<div className="relative h-full p-1" style={{ background: THEMES[theme].xterm.background }}>
+		<div className="gy-terminal-page relative h-full p-1" style={{ background: THEMES[theme].xterm.background }}>
+			{openBridge && <div className="gy-ob-toolbar" aria-label="Terminal controls">
+				<button type="button" className="gy-btn" onClick={() => termRef.current?.clear()}>Clear screen</button>
+				<button type="button" className="gy-btn" disabled={!selection.trim()} onClick={sendSelection} data-jump="send-to-ai"><Send size={14} /> Send selection to AI</button>
+			</div>}
 			{/* xterm types into a zero-size helper textarea that marks skip; the host is the mark
 			    target instead, and activating it (or clicking anywhere in it) focuses the shell. */}
-			<div ref={host} className="h-full w-full" data-jump="terminal" aria-label="Terminal input" onClick={() => termRef.current?.focus()} />
-			{selection.trim() && (
+			<div ref={host} className="gy-terminal-host h-full w-full" tabIndex={openBridge ? 0 : undefined} data-jump="terminal" aria-label="Terminal input" onFocus={openBridge ? () => termRef.current?.focus() : undefined} onClick={() => termRef.current?.focus()} />
+			{!openBridge && selection.trim() && (
 				<button
 					type="button"
 					className="gy-btn primary absolute top-2 right-3"
-					onClick={() => {
-						sendToChat(`Terminal output:\n\n\`\`\`\n${selection.trimEnd()}\n\`\`\`\n`, pane.projectId);
-						termRef.current?.clearSelection();
-					}}
+					onClick={sendSelection}
 					data-jump="send-to-ai"
 				>
 					<Send size={12} /> Send to AI

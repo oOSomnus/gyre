@@ -8,6 +8,11 @@
 @import "katex/dist/katex.min.css";
 @import "@xyflow/react/dist/style.css";
 @import "./openbridge.css";
+@import "@fontsource/noto-sans/latin-400.css";
+@import "@fontsource/noto-sans/latin-600.css";
+@import "./openbridge-layout.css";
+@import "./openbridge-controls.css";
+@import "./openbridge-pages.css";
 
 /*
  * Each theme defines the full token set. The original families use halftone
@@ -758,6 +763,18 @@ body {
 	font-size: var(--gyre-font-size);
 	-webkit-font-smoothing: antialiased;
 	overflow: hidden;
+}
+
+.gy-centered-title, .gy-empty-workspace { color: var(--chrome-text); }
+.gy-centered-copy { color: var(--chrome-muted); }
+
+[data-layout="classic"] [data-settings-section] {
+	border-left: 3px solid transparent;
+}
+
+[data-layout="classic"] [data-settings-section][aria-current="true"] {
+	background: var(--tint-tool);
+	border-left-color: var(--border-strong);
 }
 
 * {

@@ -152,13 +152,13 @@ export function PlanPane({ pane }: { pane: PaneSpec }) {
 	return (
 		<div className="flex h-full min-h-0 flex-col" style={{ background: "var(--panel)" }}>
 			{/* toolbar */}
-			<div className="flex flex-wrap items-center gap-2 border-b px-2 py-1.5" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
+			<div className="gy-plan-toolbar flex flex-wrap items-center gap-2 border-b px-2 py-1.5" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
 				<ClipboardList size={14} />
 				<span className={`gy-chip ${reviewing ? "warn" : plan?.phase === "executing" ? "ok" : plan?.phase === "planning" ? "info" : ""}`}>
 					{plan?.phase ?? "idle"}
 				</span>
 				{plan?.revision ? <span className="gy-label">rev {plan.revision}</span> : null}
-				<span className="min-w-0 flex-1 truncate text-[13px] font-medium">{plan?.title ?? (plan?.phase === "planning" ? "Planning…" : "No plan yet")}</span>
+				<span className="gy-plan-toolbar-title min-w-0 flex-1 truncate text-[13px] font-medium">{plan?.title ?? (plan?.phase === "planning" ? "Planning…" : "No plan yet")}</span>
 				<label className="flex items-center gap-1.5">
 					<span className="gy-label">Continue with</span>
 					<select
@@ -280,10 +280,10 @@ export function PlanPane({ pane }: { pane: PaneSpec }) {
 						data-testid="plannotator-frame"
 					/>
 				) : (
-					<div className="space-y-2 p-3">
+				<div className="gy-plan-document space-y-2 p-3">
 						{sections.map((section, i) => (
 							// biome-ignore lint/suspicious/noArrayIndexKey: positional sections
-							<div key={i} className="gy-card">
+							<div key={i} className="gy-card gy-plan-section">
 								<div className="gy-card-body">
 									<Markdown text={section.body} />
 								</div>
@@ -313,7 +313,7 @@ export function PlanPane({ pane }: { pane: PaneSpec }) {
 
 			{/* decision bar */}
 			{reviewing && (
-				<div className="flex flex-wrap items-center gap-2 border-t px-2 py-2" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
+				<div className="gy-plan-decision flex flex-wrap items-center gap-2 border-t px-2 py-2" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
 					{plan?.reviewUrl && (
 						<>
 							<button type="button" className="gy-btn ghost" onClick={() => setUseNative(n => !n)}>

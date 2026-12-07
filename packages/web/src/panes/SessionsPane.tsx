@@ -62,7 +62,7 @@ export function SessionsPane({ pane }: { pane: PaneSpec }) {
 
 	return (
 		<div className="flex h-full flex-col">
-			<div className="flex items-center gap-2 border-b p-2" style={{ borderColor: "var(--border)" }}>
+			<div className="gy-sessions-toolbar flex items-center gap-2 border-b p-2" style={{ borderColor: "var(--border)" }}>
 				<select className="gy-input" value={projectId} onChange={e => setProjectId(e.target.value)}>
 					{projects.map(p => (
 						<option key={p.id} value={p.id}>
@@ -94,7 +94,7 @@ export function SessionsPane({ pane }: { pane: PaneSpec }) {
 						{sessions.length === 0 ? "No sessions yet for this project." : "No sessions match your filter."}
 					</div>
 				)}
-				<div className="flex flex-col gap-1">
+				<div className="gy-sessions-list flex flex-col gap-1">
 					{filtered.map(s => (
 						<button
 							type="button"

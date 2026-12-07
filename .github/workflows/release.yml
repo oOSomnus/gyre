@@ -1,10 +1,9 @@
 name: release
 
-# Publishes the assets install.sh downloads. Push a tag to release:
-#   git tag v0.2.0 && git push origin v0.2.0
-# Asset names are stable, so install.sh can always use
-# https://github.com/<repo>/releases/latest/download/<asset>.
+# Publishes the assets install.sh downloads from releases/latest/download.
 on:
+  schedule:
+    - cron: "37 7 * * *"
   push:
     tags: ["v*"]
   workflow_dispatch:
@@ -12,18 +11,65 @@ on:
       tag:
         description: "Tag to release (e.g. v0.2.0); created at the current commit if missing"
         required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
-env:
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+concurrency:
+  group: release
+  queue: max
 
 jobs:
-  web:
+  prepare:
+    if: github.event_name != 'push' || !github.event.deleted
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # The releases API requires push access to list drafts.
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+      sha: ${{ steps.release.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'refs/heads/main' || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the release tag and commit
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            tag=$(bash scripts/select-patch-release.sh "$sha" "$sha")
+            if [[ -z "$tag" ]]; then
+              exit 0
+            fi
+          else
+            tag=$REQUESTED_TAG
+            git check-ref-format "refs/tags/$tag"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] &&
+              git show-ref --verify --quiet "refs/tags/$tag"; then
+              sha=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+            fi
+          fi
+          printf 'tag=%s\nsha=%s\n' "$tag" "$sha" >> "$GITHUB_OUTPUT"
+          echo "Release $tag targets $sha."
+
+  web:
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -37,9 +83,16 @@ jobs:
           path: dist/release/*
 
   desktop:
+    needs: prepare
+    if: needs.prepare.outputs.tag != ''
     runs-on: ubuntu-22.04
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
@@ -68,10 +121,15 @@ jobs:
           path: out/*
 
   publish:
-    needs: [web, desktop]
+    needs: [prepare, web, desktop]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           path: assets
@@ -84,11 +142,44 @@ jobs:
           sha256sum * > SHA256SUMS
           cat SHA256SUMS
       - name: Create the GitHub release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
         run: |
-          gh release create "$TAG" assets/* \
+          git fetch --force --prune --prune-tags origin
+          flags=()
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            main_sha=$(git rev-parse refs/remotes/origin/main)
+            selection=$(bash scripts/select-patch-release.sh "$main_sha" "$RELEASE_SHA" --with-latest)
+            if [[ -z "$selection" ]]; then
+              exit 0
+            fi
+            read -r next_tag make_latest <<< "$selection"
+            if [[ "$next_tag" != "$TAG" ]]; then
+              echo "::error::Release version changed from $TAG to $next_tag. Re-run the full workflow to rebuild the assets."
+              exit 1
+            fi
+            flags+=(--latest="$make_latest")
+          fi
+
+          tag_ref="refs/tags/$TAG"
+          if git show-ref --verify --quiet "$tag_ref"; then
+            if [[ "$(git rev-parse --verify "$tag_ref^{commit}")" != "$RELEASE_SHA" ]]; then
+              echo "::error::Tag $TAG no longer points at $RELEASE_SHA."
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo "::error::Tag $TAG was deleted before publishing."
+            exit 1
+          else
+            git push origin "$RELEASE_SHA:$tag_ref"
+          fi
+
+          gh release create \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --verify-tag \
             --title "Gyre ${TAG}" \
-            --generate-notes
+            --generate-notes \
+            "${flags[@]}" -- "$TAG" assets/*

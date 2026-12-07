@@ -95,7 +95,66 @@ await step("slash autocomplete lists omp commands", async () => {
 	await composer.fill("/pick");
 	await page.getByText("/pick-color").first().waitFor({ timeout: 10_000 });
 	await shot(page, "03-slash");
+	await composer.fill("/openui");
+	await page.getByRole("button", { name: /\/openui.*Request an OpenUI visualization/ }).click();
+	if (await composer.inputValue() !== "/openui ") throw new Error("/openui autocomplete did not leave room for a prompt");
 	await composer.fill("");
+});
+
+await step("the latest transcript card opens as thinking, tool output and text stream", async () => {
+	const chatId = await page.locator("[data-composer]").first().getAttribute("data-composer");
+	const scroller = page.locator(".gy-chat-scroll").first();
+	const previous = await page.evaluate(id => {
+		const store = (window as unknown as { __gyre: Mc }).__gyre.useChats.getState();
+		const { items, frames, toolExec } = store.chats[id!];
+		const history = Array.from({ length: 40 }, (_, i) => ({
+			kind: "message", key: `history-${i}`, message: { role: "user", content: `Earlier prompt ${i}` },
+		}));
+		store.patch(id, { items: [...history, { kind: "message", key: "current-prompt", message: { role: "user", content: "Latest prompt" } }] });
+		return { items, frames, toolExec };
+	}, chatId);
+	const apply = (frame: Record<string, unknown>) => page.evaluate(([id, data]) => {
+		(window as unknown as { __gyre: Mc }).__gyre.useChats.getState().apply(id, data);
+	}, [chatId, frame] as const);
+	const assistant = (type: string, content: unknown[]) => apply({ type, messageId: "stream-test", message: { role: "assistant", content } });
+	const user = scroller.locator(".gy-card.user").last();
+	const thinking = scroller.locator(".gy-card.thinking");
+	const shell = scroller.locator(".gy-card.tool.shell");
+	const reply = scroller.locator(".gy-card.assistant");
+	const thought = { type: "thinking", thinking: "The agent is thinking." };
+	const call = { type: "toolCall", id: "stream-shell", name: "bash", arguments: { command: "printf example" } };
+	try {
+		await assistant("message_start", []);
+		await scroller.getByText("Waiting for the model…").waitFor();
+		await user.locator(".gy-card-body").waitFor();
+		await assistant("message_update", [thought]);
+		await thinking.locator(".gy-card-body").waitFor();
+		await user.locator(".gy-card-body").waitFor({ state: "hidden" });
+		await assistant("message_update", [thought, call]);
+		await apply({ type: "tool_execution_update", toolCallId: call.id, partialResult: { content: [{ type: "text", text: "Partial shell output" }] } });
+		await shell.getByText("Partial shell output").waitFor();
+		const archivedThinking = thinking.getByRole("button", { name: /Thinking/, expanded: false });
+		await archivedThinking.press("Enter");
+		await thinking.locator(".gy-card-body").waitFor();
+		await shell.getByText("Partial shell output").waitFor();
+		await assistant("message_update", [thought, call, { type: "text", text: "Streaming reply" }]);
+		await reply.locator(".gy-card-body").getByText("Streaming reply").waitFor();
+		await thinking.locator(".gy-card-body").waitFor({ state: "hidden" });
+		await shell.locator(".gy-card-body").waitFor({ state: "hidden" });
+		if (await reply.locator("button.gy-card-label").count()) throw new Error("The latest reply can be collapsed");
+		const bottomGap = await scroller.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight);
+		if (bottomGap > 10) throw new Error("The transcript stopped following new cards");
+		await scroller.evaluate(el => { el.scrollTop = 0; });
+		const jumpToLatest = scroller.getByRole("button", { name: "Latest", exact: true });
+		await jumpToLatest.waitFor();
+		await assistant("message_end", [thought, call, { type: "text", text: "Finished reply" }]);
+		await reply.locator(".gy-card-body").getByText("Finished reply").waitFor();
+		if (await scroller.evaluate(el => el.scrollTop) > 10) throw new Error("Streaming interrupted scrollback");
+		await jumpToLatest.click();
+		await shot(page, "03b-latest-transcript-card");
+	} finally {
+		await page.evaluate(([id, state]) => (window as unknown as { __gyre: Mc }).__gyre.useChats.getState().patch(id, state), [chatId, previous] as const);
+	}
 });
 
 await step("builtin slash command renders command output", async () => {
@@ -131,7 +190,11 @@ await step("command palette opens with omp commands", async () => {
 	await page.getByPlaceholder(/Type a command/).waitFor({ timeout: 5000 });
 	await page.getByText(/omp commands \(\d+\)/).waitFor({ timeout: 5000 });
 	await shot(page, "07-palette");
-	await page.keyboard.press("Escape");
+	await page.getByPlaceholder(/Type a command/).fill("/openui");
+	await page.getByRole("option", { name: /\/openui.*Request an OpenUI visualization/ }).click();
+	const composer = page.locator("[data-composer]").first();
+	await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>("[data-composer]")?.value === "/openui ");
+	await composer.fill("");
 });
 
 await step("model picker lists models from omp", async () => {

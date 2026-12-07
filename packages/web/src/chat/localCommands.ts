@@ -1,5 +1,5 @@
 /**
- * Slash commands Gyre runs itself.
+ * Slash commands Gyre contributes to the composer and palette.
  *
  * Some omp builtins (`/new`, `/clear`, `/resume`, `/model`, `/settings`, …) are
  * implemented only in omp's TUI: they are missing from `get_available_commands`
@@ -14,7 +14,8 @@ import { startFreshSession, useChats } from "../store/chats";
 import { openRewindPicker } from "../store/rewind";
 
 interface LocalCommand extends SlashCommand {
-	run(chatId: string, args: string): Promise<void> | void;
+	/** Commands without a handler go through the usual prompt flow. */
+	run?(chatId: string, args: string): Promise<void> | void;
 }
 
 function notice(chatId: string, level: "info" | "warning" | "error", message: string): void {
@@ -96,6 +97,12 @@ const LOCAL_COMMANDS: LocalCommand[] = [
 		run: chatId => void openChatPane("review", chatId),
 	},
 	{
+		name: "openui",
+		description: "Request an OpenUI visualization for this reply",
+		input: { hint: "[prompt]" },
+		source: "gyre",
+	},
+	{
 		name: "settings",
 		description: "Open settings",
 		source: "gyre",
@@ -115,8 +122,9 @@ export function findLocalCommand(chatId: string, text: string): (() => Promise<v
 	if (!match) return undefined;
 	const ompCommands = useChats.getState().chats[chatId]?.commands ?? [];
 	const command = LOCAL_COMMANDS.find(c => c.name === match[1] && localCommands(ompCommands).includes(c));
-	if (!command) return undefined;
-	return async () => command.run(chatId, match[2]?.trim() ?? "");
+	const run = command?.run;
+	if (!run) return undefined;
+	return async () => run(chatId, match[2]?.trim() ?? "");
 }
 
 /** Runs `text` if it is a local command. Returns false when omp should handle it. */

@@ -1,8 +1,6 @@
 /**
- * OpenUI visualizations: when the user turns them on in Gyre (Settings →
- * General), append the OpenUI Lang reference to the main agent's system prompt
- * so it can answer with ```openui-lang blocks that Gyre renders as live charts,
- * tables and cards.
+ * Append the OpenUI Lang reference to the main agent's system prompt when
+ * Visualizations is enabled or the user requests it for a reply with /openui.
  *
  * The switch lives in the file named by `GYRE_FEATURES`, written by the
  * gateway (`/api/features`) and read fresh every turn, so toggling it applies
@@ -26,11 +24,18 @@ export function readFeatures(path = process.env.GYRE_FEATURES): GyreFeatures {
 
 const isMain = (ctx: ExtensionContext | undefined) => !ctx || (ctx as { agent?: { kind?: string } }).agent?.kind !== "sub";
 
+// omp joins user prompts in a queued batch with a blank line.
+const OPENUI_COMMAND = /(?:^|\r?\n\r?\n)\/openui(?=\s|$)/;
+const OPENUI_REQUEST = "The user explicitly requested OpenUI for this reply with /openui. Include a fenced openui-lang visualization that fits the request, with Markdown for any surrounding explanation. If /openui was sent on its own without attachments, visualize the previous answer if there is one. Otherwise, if there is no task or answer to visualize, ask the user what to show.";
+
 export function registerOpenUI(pi: ExtensionAPI): void {
 	pi.on("before_agent_start", (event, ctx) => {
-		if (!isMain(ctx) || !readFeatures().openui) return undefined;
+		if (!isMain(ctx)) return undefined;
+		const requested = OPENUI_COMMAND.test(event.prompt);
+		if (!requested && !readFeatures().openui) return undefined;
 		const current = Array.isArray(event.systemPrompt) ? event.systemPrompt : [];
-		if (current.includes(OPENUI_PROMPT)) return undefined;
-		return { systemPrompt: [...current, OPENUI_PROMPT] };
+		const additions = (requested ? [OPENUI_PROMPT, OPENUI_REQUEST] : [OPENUI_PROMPT]).filter(part => !current.includes(part));
+		if (additions.length === 0) return undefined;
+		return { systemPrompt: [...current, ...additions] };
 	});
 }

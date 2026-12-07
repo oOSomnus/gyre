@@ -1,6 +1,6 @@
 import { AlertTriangle, ChevronDown, ChevronRight, Info, Loader2, OctagonX } from "lucide-react";
 import { memo, type ReactNode, useState } from "react";
-import type { AgentMessage, ContentBlock, ThinkingBlock, ToolCallBlock } from "../lib/omp";
+import type { AgentMessage, ContentBlock, ImageBlock, TextBlock, ThinkingBlock, ToolCallBlock } from "../lib/omp";
 import { stripAnsi, textOf } from "../lib/omp";
 import { forkAtMessage, openImage, viewMessage } from "../store/actions";
 import { useChats, type ToolExecution, type TranscriptItem } from "../store/chats";
@@ -12,30 +12,44 @@ export function time(ts?: number) {
 	return ts ? new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "";
 }
 
+export interface CardDisclosure {
+	open: boolean;
+	toggle?: () => void;
+}
+
 /** Tinted card header with a label and optional actions. */
 export function CardHead({
 	label,
 	children,
 	meta,
-	onClick,
+	disclosure,
+	preview,
 	jump,
 }: {
 	label: ReactNode;
 	children?: ReactNode;
 	meta?: ReactNode;
-	onClick?: () => void;
+	disclosure?: CardDisclosure;
+	preview?: string;
 	jump?: string;
 }) {
+	const toggle = disclosure?.toggle;
+	const Chevron = disclosure?.open ? ChevronDown : ChevronRight;
 	const left = (
 		<>
+			{toggle && <Chevron size={13} className="shrink-0" aria-hidden />}
 			<span className="shrink-0">{label}</span>
-			{children}
+			{disclosure && !disclosure.open && preview ? (
+				<span className="min-w-0 truncate font-sans text-[12px] font-normal tracking-normal normal-case" style={{ color: "var(--text-dim)" }}>
+					{preview}
+				</span>
+			) : children}
 		</>
 	);
 	return (
 		<div className="gy-card-head">
-			{onClick ? (
-				<button type="button" className="gy-card-label text-left" onClick={onClick} data-jump={jump ?? "toggle"}>
+			{toggle ? (
+				<button type="button" className="gy-card-label text-left" onClick={toggle} aria-expanded={disclosure?.open} data-jump={jump ?? "toggle"}>
 					{left}
 				</button>
 			) : (
@@ -44,6 +58,10 @@ export function CardHead({
 			{meta && <div className="gy-card-meta">{meta}</div>}
 		</div>
 	);
+}
+
+function firstLine(text: string): string {
+	return text.trim().split("\n", 1)[0] ?? "";
 }
 
 function Sep() {
@@ -116,45 +134,42 @@ function ImageThumb({ chatId, src, alt }: { chatId?: string; src: string; alt: s
 }
 
 /** Read-only transcripts belong to a sub-agent's session. */
-export const UserCard = memo(function UserCard({ message, chatId, readOnly }: { message: AgentMessage; chatId?: string; readOnly?: boolean }) {
+export const UserCard = memo(function UserCard({ message, chatId, readOnly, disclosure }: { message: AgentMessage; chatId?: string; readOnly?: boolean; disclosure: CardDisclosure }) {
 	const text = textOf(message.content);
 	const images = Array.isArray(message.content) ? message.content.filter(b => b.type === "image") : [];
 	if (message.synthetic && !text) return null;
 	return (
 		<div className="gy-card user">
-			<CardHead label={message.steering ? "User · steer" : "User"} meta={<MessageMeta chatId={readOnly ? undefined : chatId} message={message} text={text} />} />
-			<div className="gy-card-body gy-message-text">
-				<div className="whitespace-pre-wrap break-words">{text}</div>
-				{images.length > 0 && (
-					<div className="mt-2 flex flex-wrap gap-2">
-						{images.map((img, i) => {
-							const b = img as { data?: string; mimeType?: string };
-							// biome-ignore lint/suspicious/noArrayIndexKey: positional
-							return <ImageThumb key={i} chatId={chatId} src={`data:${b.mimeType};base64,${b.data}`} alt="attachment" />;
-						})}
-					</div>
-				)}
-			</div>
+			<CardHead
+				label={message.steering ? "User · steer" : "User"}
+				disclosure={disclosure}
+				preview={firstLine(text) || (images.length ? "Image attachment" : "")}
+				meta={<MessageMeta chatId={readOnly ? undefined : chatId} message={message} text={text} />}
+			/>
+			{disclosure.open && (
+				<div className="gy-card-body gy-message-text">
+					<div className="whitespace-pre-wrap break-words">{text}</div>
+					{images.length > 0 && (
+						<div className="mt-2 flex flex-wrap gap-2">
+							{images.map((block, i) => {
+								const image = block as ImageBlock;
+								// biome-ignore lint/suspicious/noArrayIndexKey: positional
+								return <ImageThumb key={i} chatId={chatId} src={`data:${image.mimeType};base64,${image.data}`} alt="attachment" />;
+							})}
+						</div>
+					)}
+				</div>
+			)}
 		</div>
 	);
 });
 
-function ThinkingCard({ block, streaming }: { block: ThinkingBlock; streaming: boolean }) {
-	const [open, setOpen] = useState(false);
+function ThinkingCard({ block, streaming, disclosure }: { block: ThinkingBlock; streaming: boolean; disclosure: CardDisclosure }) {
 	const text = block.thinking ?? "";
-	if (!text.trim() && !streaming) return null;
-	const preview = text.trim().split("\n").filter(Boolean).pop() ?? "";
 	return (
 		<div className="gy-card thinking">
-			<CardHead label={<span className="flex items-center gap-1.5">{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}Thinking</span>} onClick={() => setOpen(o => !o)}>
-				{streaming && <Loader2 size={12} className="animate-spin" />}
-				{!open && (
-					<span className="min-w-0 flex-1 truncate font-sans text-[12px] font-normal tracking-normal normal-case italic" style={{ color: "var(--muted)" }}>
-						{preview}
-					</span>
-				)}
-			</CardHead>
-			{open && (
+			<CardHead label="Thinking" disclosure={disclosure} preview={firstLine(text)} meta={streaming && <Loader2 size={12} className="animate-spin" />} />
+			{disclosure.open && (
 				<div className="gy-card-body text-[12.5px]" style={{ color: "var(--text-dim)" }}>
 					<Markdown text={text} />
 				</div>
@@ -163,15 +178,13 @@ function ThinkingCard({ block, streaming }: { block: ThinkingBlock; streaming: b
 	);
 }
 
-export function ToolCard({ call, exec, result, chatId }: { call: ToolCallBlock; exec?: ToolExecution; result?: AgentMessage; chatId?: string }) {
+function ToolCard({ call, exec, result, chatId, disclosure }: { call: ToolCallBlock; exec?: ToolExecution; result?: AgentMessage; chatId?: string; disclosure: CardDisclosure }) {
 	const renderer = rendererFor(call.name);
 	const running = exec?.status === "running" || (!exec && !result);
 	const final: ToolResultLike | undefined = result
 		? { content: result.content as ToolResultLike["content"], details: result.details, isError: result.isError }
 		: (exec?.result as ToolResultLike | undefined);
 	const isError = final?.isError || exec?.status === "error";
-	const [open, setOpen] = useState<boolean | null>(null);
-	const expanded = open ?? (isError === true || call.name === "edit" || call.name === "apply_patch" || call.name === "task" || call.name === "submit_plan");
 	const args = (call.arguments ?? exec?.args ?? {}) as Record<string, unknown>;
 	const props = { args, result: final, partial: exec?.partial as ToolResultLike | undefined, running, chatId, toolCallId: call.id };
 	const Icon = renderer.icon;
@@ -183,12 +196,11 @@ export function ToolCard({ call, exec, result, chatId }: { call: ToolCallBlock; 
 			<CardHead
 				label={
 					<span className="flex items-center gap-1.5">
-						{expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
 						<Icon size={13} />
 						{(renderer.label ?? call.name).replace(/_/g, " ")}
 					</span>
 				}
-				onClick={() => setOpen(!expanded)}
+				disclosure={disclosure}
 				jump="tool"
 				meta={
 					<>
@@ -202,12 +214,29 @@ export function ToolCard({ call, exec, result, chatId }: { call: ToolCallBlock; 
 					{renderer.summary(props)}
 				</span>
 			</CardHead>
-			{expanded && renderer.body && <div className="gy-card-body">{renderer.body(props)}</div>}
+			{disclosure.open && renderer.body && <div className="gy-card-body">{renderer.body(props)}</div>}
 		</div>
 	);
 }
 
+export function assistantBlocks(message: AgentMessage): ContentBlock[] {
+	if (Array.isArray(message.content)) return message.content;
+	return typeof message.content === "string" ? [{ type: "text", text: message.content }] : [];
+}
+
+export function visibleAssistantBlock(block: ContentBlock, streaming: boolean): boolean {
+	if (block.type === "text") return Boolean((block as TextBlock).text?.trim());
+	if (block.type === "thinking") return streaming || Boolean((block as ThinkingBlock).thinking?.trim());
+	return block.type === "toolCall" || block.type === "image";
+}
+
+export function assistantFailure(message: AgentMessage, hideAbort: boolean): string | undefined {
+	if (message.stopReason === "error") return String(message.errorMessage ?? "The model returned an error");
+	if (message.stopReason === "aborted" && !hideAbort) return "Turn aborted";
+}
+
 export const AssistantMessage = memo(function AssistantMessage({
+	itemKey,
 	message,
 	streaming,
 	toolExec,
@@ -215,8 +244,10 @@ export const AssistantMessage = memo(function AssistantMessage({
 	chatId,
 	readOnly,
 	interactive,
-	hideAbort,
+	failure,
+	disclosureFor,
 }: {
+	itemKey: string;
 	message: AgentMessage;
 	streaming: boolean;
 	toolExec: Record<string, ToolExecution>;
@@ -226,31 +257,34 @@ export const AssistantMessage = memo(function AssistantMessage({
 	readOnly?: boolean;
 	/** The newest reply in its chat: its OpenUI blocks may send actions. */
 	interactive?: boolean;
-	/** The abort is internal control flow (e.g. the run ended after submit_plan): no "Turn aborted" card. */
-	hideAbort?: boolean;
+	failure?: string;
+	disclosureFor: (id: string) => CardDisclosure;
 }) {
-	const blocks = (Array.isArray(message.content) ? message.content : []) as ContentBlock[];
+	const blocks = assistantBlocks(message);
 	const fullText = textOf(message.content);
-	const failed = message.stopReason === "error" || (message.stopReason === "aborted" && !hideAbort);
-	if (hideAbort && !failed && blocks.length === 0 && !streaming) return null;
-	const firstTextIndex = blocks.findIndex(b => b.type === "text" && (b as { text: string }).text.trim());
+	if (blocks.length === 0 && !streaming && failure === undefined) return null;
+	const firstTextIndex = blocks.findIndex(b => b.type === "text" && visibleAssistantBlock(b, false));
 	return (
 		<div className="space-y-2.5">
 			{blocks.map((block, i) => {
+				const streamingBlock = streaming && i === blocks.length - 1;
+				if (!visibleAssistantBlock(block, streamingBlock)) return null;
+				const disclosure = disclosureFor(`${itemKey}:${i}`);
 				if (block.type === "thinking") {
-					return <ThinkingCard key={`t${i}`} block={block as ThinkingBlock} streaming={streaming && i === blocks.length - 1} />;
+					return <ThinkingCard key={`t${i}`} block={block as ThinkingBlock} streaming={streamingBlock} disclosure={disclosure} />;
 				}
 				if (block.type === "toolCall") {
 					const call = block as ToolCallBlock;
-					return <ToolCard key={call.id || `c${i}`} call={call} exec={toolExec[call.id]} result={toolResults[call.id]} chatId={chatId} />;
+					return <ToolCard key={call.id || `c${i}`} call={call} exec={toolExec[call.id]} result={toolResults[call.id]} chatId={chatId} disclosure={disclosure} />;
 				}
 				if (block.type === "text") {
-					const text = (block as { text: string }).text;
-					if (!text.trim()) return null;
+					const text = (block as TextBlock).text;
 					return (
 						<div key={`x${i}`} className="gy-card assistant">
 							<CardHead
 								label="Assistant"
+								disclosure={disclosure}
+								preview={firstLine(text)}
 								meta={i === firstTextIndex && !streaming ? <MessageMeta chatId={readOnly ? undefined : chatId} message={message} review text={fullText} /> : <span>{time(message.timestamp)}</span>}
 							>
 								{message.model && (
@@ -259,15 +293,26 @@ export const AssistantMessage = memo(function AssistantMessage({
 									</span>
 								)}
 							</CardHead>
-							<div className="gy-card-body gy-message-text">
-								<Markdown text={text} streaming={streaming && i === blocks.length - 1} chatId={chatId} interactive={interactive} />
-							</div>
+							{(interactive || disclosure.open) && (
+								<div className="gy-card-body gy-message-text" hidden={!disclosure.open}>
+									<Markdown text={text} streaming={streamingBlock} chatId={chatId} interactive={interactive} />
+								</div>
+							)}
 						</div>
 					);
 				}
 				if (block.type === "image") {
-					const b = block as { data?: string; mimeType?: string };
-					return <ImageThumb key={`i${i}`} chatId={chatId} src={`data:${b.mimeType};base64,${b.data}`} alt="generated" />;
+					const image = block as ImageBlock;
+					return (
+						<div key={`i${i}`} className="gy-card assistant">
+							<CardHead label="Image" disclosure={disclosure} />
+							{disclosure.open && (
+								<div className="gy-card-body">
+									<ImageThumb chatId={chatId} src={`data:${image.mimeType};base64,${image.data}`} alt="generated" />
+								</div>
+							)}
+						</div>
+					);
 				}
 				return null;
 			})}
@@ -276,35 +321,37 @@ export const AssistantMessage = memo(function AssistantMessage({
 					<Loader2 size={13} className="animate-spin" /> Waiting for the model…
 				</div>
 			)}
-			{failed && (
-				<div className="gy-card error">
-					<CardHead label={message.stopReason === "aborted" ? "Aborted" : "Error"} meta={<span>{time(message.timestamp)}</span>} />
-					<div className="gy-card-body flex items-center gap-2 text-[12.5px]">
-						<OctagonX size={14} style={{ color: "var(--err)" }} />
-						{message.stopReason === "aborted" ? "Turn aborted" : String(message.errorMessage ?? "The model returned an error")}
-					</div>
-				</div>
-			)}
+			{failure !== undefined && <FailureCard message={message} failure={failure} disclosure={disclosureFor(`${itemKey}:failure`)} />}
 		</div>
 	);
 });
 
-export function GenericMessage({ message }: { message: AgentMessage }) {
-	const [open, setOpen] = useState(false);
+function FailureCard({ message, failure, disclosure }: { message: AgentMessage; failure: string; disclosure: CardDisclosure }) {
+	return (
+		<div className="gy-card error">
+			<CardHead label={message.stopReason === "aborted" ? "Aborted" : "Error"} disclosure={disclosure} preview={firstLine(failure)} meta={<span>{time(message.timestamp)}</span>} />
+			{disclosure.open && (
+				<div className="gy-card-body flex items-center gap-2 text-[12.5px]">
+					<OctagonX size={14} style={{ color: "var(--err)" }} />
+					{failure}
+				</div>
+			)}
+		</div>
+	);
+}
+
+export function GenericMessage({ message, disclosure }: { message: AgentMessage; disclosure: CardDisclosure }) {
 	const text = textOf(message.content) || (typeof message.output === "string" ? String(message.output) : "");
 	const label = message.role.replace(/([A-Z])/g, " $1");
 	return (
 		<div className="gy-card notice">
 			<CardHead
-				label={<span className="flex items-center gap-1.5">{open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}{label}</span>}
-				onClick={() => setOpen(o => !o)}
+				label={label}
+				disclosure={disclosure}
+				preview={typeof message.command === "string" ? message.command : firstLine(text)}
 				meta={<span>{time(message.timestamp)}</span>}
-			>
-				<span className="min-w-0 flex-1 truncate font-sans text-[12px] font-normal tracking-normal normal-case" style={{ color: "var(--muted)" }}>
-					{typeof message.command === "string" ? String(message.command) : text.split("\n")[0]}
-				</span>
-			</CardHead>
-			{open && (
+			/>
+			{disclosure.open && (
 				<div className="gy-card-body">
 					{text ? <Markdown text={text} /> : <pre className="gy-pre">{JSON.stringify(message, null, 2).slice(0, 8000)}</pre>}
 				</div>
@@ -345,12 +392,14 @@ export function NoticeCard({ item }: { item: Extract<TranscriptItem, { kind: "no
 	);
 }
 
-export function CommandOutputCard({ text, ts }: { text: string; ts?: number }) {
+export function CommandOutputCard({ text, ts, disclosure }: { text: string; ts?: number; disclosure: CardDisclosure }) {
 	const clean = stripAnsi(text);
 	return (
 		<div className="gy-card command">
 			<CardHead
 				label="Command output"
+				disclosure={disclosure}
+				preview={firstLine(clean)}
 				meta={
 					<>
 						<CopyButton text={clean} />
@@ -358,11 +407,13 @@ export function CommandOutputCard({ text, ts }: { text: string; ts?: number }) {
 					</>
 				}
 			/>
-			<div className="gy-card-body">
-				<div className="whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed" style={{ color: "var(--text-dim)" }}>
-					{clean}
+			{disclosure.open && (
+				<div className="gy-card-body">
+					<div className="whitespace-pre-wrap break-words font-mono text-[12px] leading-relaxed" style={{ color: "var(--text-dim)" }}>
+						{clean}
+					</div>
 				</div>
-			</div>
+			)}
 		</div>
 	);
 }

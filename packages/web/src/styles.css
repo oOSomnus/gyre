@@ -1257,6 +1257,13 @@ select.gy-input {
 	text-transform: uppercase;
 	color: var(--text);
 }
+.gy-card-head button.gy-card-label:focus-visible {
+	outline: 1px solid var(--info);
+	outline-offset: -2px;
+}
+.gy-card-head:has(> .gy-card-label[aria-expanded="false"]) {
+	border-bottom: 0;
+}
 .gy-card-head .gy-card-meta {
 	display: flex;
 	align-items: center;

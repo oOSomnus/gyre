@@ -129,7 +129,7 @@ export function GraphPane({ pane }: { pane: PaneSpec }) {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col" style={{ background: "var(--panel)" }}>
-			<div className="flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
+			<div className="gy-activity-toolbar flex flex-wrap items-center gap-1.5 border-b px-2 py-1.5" style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}>
 				{KINDS.map(k => (
 					<button
 						type="button"
@@ -137,6 +137,7 @@ export function GraphPane({ pane }: { pane: PaneSpec }) {
 						className="gy-chip"
 						style={{ background: enabled.has(k.kind) ? k.tint : "transparent", opacity: enabled.has(k.kind) ? 1 : 0.55 }}
 						onClick={() => toggle(k.kind)}
+						aria-pressed={enabled.has(k.kind)}
 					>
 						{k.label}
 					</button>

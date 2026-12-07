@@ -44,7 +44,7 @@ export function SubagentsPane({ pane }: { pane: PaneSpec }) {
 
 	return (
 		<div className="flex h-full flex-col" data-pane-kind={pane.kind}>
-			<div className="flex items-center gap-2 border-b p-2" style={{ borderColor: "var(--border)" }}>
+			<div className="gy-activity-toolbar flex items-center gap-2 border-b p-2" style={{ borderColor: "var(--border)" }}>
 				<span className="gy-label">chat</span>
 				<select className="gy-input min-w-0 flex-1" value={chatId} onChange={e => setChatId(e.target.value)}>
 					{chatPanes.map(p => (
@@ -54,7 +54,7 @@ export function SubagentsPane({ pane }: { pane: PaneSpec }) {
 					))}
 				</select>
 			</div>
-			<div className="min-h-0 flex-1 space-y-2 overflow-auto p-2">
+			<div className="gy-agent-list min-h-0 flex-1 space-y-2 overflow-auto p-2">
 				{actionError && <div role="alert" style={{ color: "var(--err)" }}>{actionError}</div>}
 				{list.length === 0 && (
 					<div className="p-3 text-[12.5px]" style={{ color: "var(--muted)" }}>

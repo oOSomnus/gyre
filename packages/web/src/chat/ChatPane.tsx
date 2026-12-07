@@ -1,5 +1,5 @@
 import type { PaneSpec } from "@gyre/protocol";
-import { Loader2, RotateCw } from "lucide-react";
+import { Loader2, MessagesSquare, RotateCw } from "lucide-react";
 import { useEffect } from "react";
 import { gateway } from "../lib/gateway";
 import { needsSetup, useOmpStatus } from "../lib/ompStatus";
@@ -20,6 +20,7 @@ export function ChatPane({ pane, focused }: { pane: PaneSpec; focused: boolean }
 	const chat = useChats(s => s.chats[pane.id]);
 	const updatePane = useApp(s => s.updatePane);
 	const projects = useApp(s => s.projects);
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
 	const ompStatus = useOmpStatus(s => s.status);
 	const { scroller, onScroll, stick, toLatest } = useStickToBottom();
 
@@ -70,10 +71,11 @@ export function ChatPane({ pane, focused }: { pane: PaneSpec; focused: boolean }
 	const latestDialog = chat.pendingUi[chat.pendingUi.length - 1];
 
 	return (
-		<div className="flex h-full min-h-0 flex-col">
+		<div className="gy-chat-page flex h-full min-h-0 flex-col">
 			{chat.rewindPickerOpen && <RewindPicker chatId={pane.id} />}
-			<div ref={scroller} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto px-2 py-2" style={{ background: "var(--panel)" }}>
-				<div className="mx-auto flex max-w-[1080px] flex-col gap-2.5">
+			{openBridge && <ChatStrip chatId={pane.id} />}
+			<div ref={scroller} onScroll={onScroll} className="gy-chat-scroll relative min-h-0 flex-1 overflow-y-auto px-2 py-2" style={{ background: "var(--panel)" }}>
+				<div className="gy-chat-transcript mx-auto flex max-w-[1080px] flex-col gap-2.5">
 					{chat.info.status === "starting" && (
 						<div className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted)" }}>
 							<Loader2 size={14} className="animate-spin" /> Starting omp in {chat.info.cwd || "project"}…
@@ -114,13 +116,13 @@ export function ChatPane({ pane, focused }: { pane: PaneSpec; focused: boolean }
 				</div>
 				{!stick && <LatestButton onClick={toLatest} />}
 			</div>
-			<div className="w-full shrink-0 pt-1.5" style={{ background: "var(--panel)", borderTop: "1px solid var(--border-strong)" }}>
+			<div className="gy-chat-compose-region w-full shrink-0 pt-1.5" style={{ background: "var(--panel)", borderTop: "1px solid var(--border-strong)" }}>
 				{widgetsAbove.map(([key, w]) => (
 					<pre key={key} className="mx-3 mb-1 font-mono text-[11.5px]" style={{ color: "var(--text-dim)" }}>
 						{w.lines.map(stripAnsi).join("\n")}
 					</pre>
 				))}
-				<ChatStrip chatId={pane.id} />
+				{!openBridge && <ChatStrip chatId={pane.id} />}
 				<Composer chatId={pane.id} focused={focused} />
 				{widgetsBelow.map(([key, w]) => (
 					<pre key={key} className="mx-3 mb-1 font-mono text-[11.5px]" style={{ color: "var(--text-dim)" }}>
@@ -135,6 +137,15 @@ export function ChatPane({ pane, focused }: { pane: PaneSpec; focused: boolean }
 function EmptyChat({ chatId }: { chatId: string }) {
 	const chat = useChats(s => s.chats[chatId]);
 	const openPalette = useApp(s => s.openPalette);
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
+	if (openBridge) return (
+		<div className="gy-ob-empty gy-ob-chat-empty">
+			<MessagesSquare size={30} aria-hidden />
+			<h2>Start a conversation</h2>
+			<p>Ask a question about the project, describe a change, or open an agent command.</p>
+			<button type="button" className="gy-btn" onClick={() => openPalette("/")}>Browse commands <span className="gy-kbd">Ctrl K</span></button>
+		</div>
+	);
 	return (
 		<div className="flex flex-col items-center gap-3 py-16 text-center">
 			<Gyroscope state="idle" size={48} />

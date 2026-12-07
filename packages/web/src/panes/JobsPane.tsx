@@ -46,7 +46,7 @@ export function JobsPane(_props: { pane: PaneSpec }) {
 	};
 
 	return (
-		<div className="h-full overflow-auto" style={{ background: "var(--panel)" }} data-jobs-pane>
+		<div className="gy-jobs-list h-full overflow-auto" style={{ background: "var(--panel)" }} data-jobs-pane>
 			{error && (
 				<div className="gy-row text-[12px]" role="alert" style={{ color: "var(--err)" }}>
 					{error}

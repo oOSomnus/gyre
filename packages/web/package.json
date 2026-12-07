@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/noto-sans": "5.2.10",
     "@fontsource/space-grotesk": "^5.3.0",
     "@gyre/protocol": "workspace:*",
     "@monaco-editor/react": "^4.7.0",

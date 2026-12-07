@@ -5,13 +5,15 @@
  * revert whole files or single hunks. Clicking a line number adds a comment; the comments
  * go to the chat's composer as one message.
  */
+import { confirmWorkspaceAction, promptWorkspace } from "../store/workspace-dialogs";
 import type { GitDiff, PaneSpec, ReviewChanges, ReviewFile } from "@gyre/protocol";
 import { FileDiff, Loader2, MessageSquarePlus, RefreshCw, Send, Undo2, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/gateway";
-import { commentsMessage, rangeFor, type ReviewComment, type ReviewMode, reviewableTurns, timeLabel, turnChanged } from "../lib/review";
+import { commentsMessage, rangeFor, type ReviewMode, reviewableTurns, timeLabel, turnChanged } from "../lib/review";
 import { sendToChat } from "../store/actions";
 import { useChats } from "../store/chats";
+import { discardFeedback, emptyFeedback, feedbackFor, updateFeedback, useFeedbackDrafts } from "../store/feedback-drafts";
 import { useNarrow } from "./GitPane";
 
 const MonacoDiffViewer = lazy(() => import("./MonacoDiffViewer"));
@@ -43,7 +45,9 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [busy, setBusy] = useState(false);
-	const [comments, setComments] = useState<ReviewComment[]>([]);
+	const revision = chat?.plan?.revision;
+	const draft = useFeedbackDrafts(s => feedbackFor(s[pane.id], chatId, revision));
+	const comments = draft?.lineComments ?? emptyFeedback.lineComments;
 	const [refreshKey, setRefreshKey] = useState(0);
 	const generation = useRef(0);
 	const base = projectId ? `/api/projects/${projectId}/review` : null;
@@ -96,7 +100,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 		async (file: ReviewFile, hunkId?: string) => {
 			if (!base || !turn?.before) return;
 			const what = hunkId ? `this hunk of ${file.path}` : file.status === "A" ? `${file.path} (it will be deleted)` : file.path;
-			if (!confirm(`Revert ${what} to how it was before turn ${turn.n}? This changes the work tree and cannot be undone.`)) return;
+			if (!await confirmWorkspaceAction(`Revert ${what} to how it was before turn ${turn.n}? This changes the work tree and cannot be undone.`, "Revert changes")) return;
 			setBusy(true);
 			setError(null);
 			try {
@@ -111,17 +115,17 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 		[base, turn],
 	);
 
-	const addComment = (line: number) => {
+	const addComment = async (line: number) => {
 		// Only against the diff on screen: it must be the selected file's, in this range.
 		if (!turn || !selectedPath || diff?.path !== selectedPath) return;
-		const text = prompt(`Comment on ${selectedPath}:${line}`);
+		const text = await promptWorkspace(`Comment on ${selectedPath}:${line}`, "Add comment");
 		if (!text?.trim()) return;
-		setComments(list => [...list, { id: crypto.randomUUID(), turn: turn.n, path: selectedPath, line, text }]);
+		updateFeedback(pane.id, chatId, revision, d => ({ lineComments: [...d.lineComments, { id: crypto.randomUUID(), turn: turn.n, path: selectedPath, line, text }] }));
 	};
 
 	const sendComments = () => {
-		if (!comments.length) return;
-		if (sendToChat(commentsMessage(comments), projectId)) setComments([]);
+		if (!draft || !comments.length) return;
+		if (sendToChat(commentsMessage(comments), projectId)) discardFeedback(pane.id, draft);
 		else setError("Open the chat to send the comments.");
 	};
 
@@ -139,7 +143,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 
 	return (
 		<div ref={rootRef} className={`flex h-full min-h-0 ${narrow ? "flex-col" : ""}`} style={{ background: "var(--panel)" }} data-review-pane>
-			<div className={`${narrow ? "max-h-40 border-b" : "w-56 border-r"} shrink-0 overflow-auto`} style={{ borderColor: "var(--border-strong)" }}>
+			<div className={`gy-review-turns ${narrow ? "max-h-40 border-b" : "w-56 border-r"} shrink-0 overflow-auto`} style={{ borderColor: "var(--border-strong)" }}>
 				{turns.map(t => (
 					<button
 						type="button"
@@ -148,6 +152,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 						style={t.n === turn?.n ? { background: "var(--tint-tool)" } : undefined}
 						onClick={() => setSelectedN(t.n)}
 						data-turn={t.n}
+						aria-current={t.n === turn?.n ? "true" : undefined}
 					>
 						<div className="min-w-0 flex-1">
 							<div className="truncate text-[12.5px]" style={t.after && !turnChanged(t) ? { color: "var(--muted)" } : undefined}>
@@ -162,7 +167,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 			</div>
 
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<div className="gy-section flex-wrap gap-1.5">
+				<div className="gy-review-toolbar gy-section flex-wrap gap-1.5">
 					<span className="normal-case tracking-normal">Turn #{turn?.n}</span>
 					<div className="ml-auto flex gap-1 font-normal normal-case tracking-normal">
 						<button
@@ -260,7 +265,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 											{c.path}:{c.line}
 										</span>
 										<span className="min-w-0 flex-1 truncate">{c.text}</span>
-										<button type="button" className="gy-btn" aria-label="Remove comment" onClick={() => setComments(list => list.filter(x => x.id !== c.id))}>
+										<button type="button" className="gy-btn" aria-label="Remove comment" onClick={() => updateFeedback(pane.id, chatId, revision, d => ({ lineComments: d.lineComments.filter(x => x.id !== c.id) }))}>
 											<X size={10} />
 										</button>
 									</div>

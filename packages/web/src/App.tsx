@@ -1,4 +1,4 @@
-import { Loader2, ShieldAlert } from "lucide-react";
+import { KeyRound, Loader2, ShieldAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { JumpMarks } from "./marks/JumpMarks";
 import { useConnectionState } from "./lib/gateway";
@@ -6,8 +6,10 @@ import { CommandPalette } from "./palette/CommandPalette";
 import { ModelPicker } from "./palette/ModelPicker";
 import { AddProjectDialog } from "./projects/AddProjectDialog";
 import { MobileShell } from "./shell/MobileShell";
+import { OpenBridgeWorkspace } from "./shell/OpenBridgeWorkspace";
 import { PaneGrid } from "./shell/PaneGrid";
 import { TopBar } from "./shell/TopBar";
+import { WorkspaceDialog } from "./shell/WorkspaceDialog";
 import { installShortcuts } from "./shell/shortcuts";
 import { useApp } from "./store/app";
 import { Gyroscope } from "./shell/Gyroscope";
@@ -29,6 +31,7 @@ export function App() {
 	const loaded = useApp(s => s.loaded);
 	const saveError = useApp(s => s.saveError);
 	const kbdMode = useApp(s => s.kbdMode);
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const phone = useIsPhone();
 
@@ -41,13 +44,13 @@ export function App() {
 				.catch(e => setLoadError((e as Error).message));
 	}, [conn, loaded]);
 
-	if (conn === "unauthorized") return <Login />;
+	if (conn === "unauthorized") return <Login openBridge={openBridge} />;
 
 	if (!loaded) {
 		return (
-			<Centered>
+			<Centered openBridge={openBridge}>
 				{loadError ? (
-					<div style={{ color: "var(--err)" }}>
+					<div role="alert" style={{ color: "var(--err)" }}>
 						{loadError}
 						<button
 							className="gy-btn"
@@ -65,8 +68,8 @@ export function App() {
 					</div>
 				) : (
 					<>
-						<Gyroscope state="working" size={56} />
-						<div className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--chrome-muted)" }}>
+						{!openBridge && <Gyroscope state="working" size={56} />}
+						<div role="status" className="gy-centered-copy flex items-center gap-2 text-[12.5px]">
 							<Loader2 size={13} className="animate-spin" />
 							{conn === "open" ? "Loading workspace…" : "Connecting to the Gyre gateway…"}
 						</div>
@@ -76,32 +79,38 @@ export function App() {
 		);
 	}
 
+	const notice = saveError && (
+		<div role="alert" className="gy-row" style={{ color: "var(--err)" }}>
+			{saveError}
+			<button type="button" className="gy-btn" onClick={() => useApp.setState({ saveError: null })}>Dismiss</button>
+		</div>
+	);
 	return (
 		<div className="flex h-full flex-col">
-			<TopBar />
-			{saveError && (
-				<div role="alert" className="gy-row" style={{ color: "var(--err)" }}>
-					{saveError}
-					<button type="button" className="gy-btn" onClick={() => useApp.setState({ saveError: null })}>
-						Dismiss
-					</button>
-				</div>
+			{openBridge ? <OpenBridgeWorkspace notice={notice} /> : (
+				<>
+					<TopBar />
+					{notice}
+					<main className="flex min-h-0 flex-1 flex-col">{phone ? <MobileShell /> : <PaneGrid />}</main>
+				</>
 			)}
-			<main className="flex min-h-0 flex-1 flex-col">{phone ? <MobileShell /> : <PaneGrid />}</main>
 			<CommandPalette />
 			<ModelPicker />
 			<AddProjectDialog />
+			<WorkspaceDialog />
 			<JumpMarks />
 			{kbdMode && (
 				<div
-					className="fixed bottom-3 left-1/2 z-50 -translate-x-1/2 px-3 py-1.5 font-mono text-[11px]"
-					style={{ background: "var(--mark-bg)", color: "var(--mark-ink)", border: "1px solid #000", boxShadow: "3px 3px 0 #000" }}
+					className="gy-keyboard-help fixed bottom-3 left-1/2 z-50 -translate-x-1/2 px-3 py-1.5 font-mono text-[11px]"
+					style={openBridge ? undefined : { background: "var(--mark-bg)", color: "var(--mark-ink)", border: "1px solid #000", boxShadow: "3px 3px 0 #000" }}
 					data-testid="kbd-mode"
 				>
-					KEYBOARD MODE · WASD focus · ⇧WASD swap · Ctrl+WASD resize · Q/E workspace · 1-9 jump · H hide · F float · Z max · X close · Esc exit
+					{openBridge
+						? "Keyboard mode · WASD focus · Q/E workspace · 1–9 view · F split · Z focus view · X close · Esc exit"
+						: "KEYBOARD MODE · WASD focus · ⇧WASD swap · Ctrl+WASD resize · Q/E workspace · 1-9 jump · H hide · F float · Z max · X close · Esc exit"}
 				</div>
 			)}
-			{conn !== "open" && (
+			{!openBridge && conn !== "open" && (
 				<div
 					className="fixed top-16 left-1/2 z-50 -translate-x-1/2 px-3 py-1.5 text-[12px]"
 					style={{ background: "var(--panel-2)", border: "1px solid var(--border-strong)", color: "var(--warn)" }}
@@ -114,7 +123,7 @@ export function App() {
 }
 
 /** Remote browsers sign in once with the gateway token (an HttpOnly cookie remembers them). */
-function Login() {
+function Login({ openBridge }: { openBridge: boolean }) {
 	const [value, setValue] = useState("");
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -141,16 +150,18 @@ function Login() {
 		}
 	};
 	return (
-		<Centered>
-			{remote ? <Gyroscope state="idle" size={56} /> : <ShieldAlert size={22} style={{ color: "var(--err)" }} />}
-			<div className="text-[15px] font-medium" style={{ color: "var(--chrome-text)" }}>
+		<Centered openBridge={openBridge}>
+			{remote && openBridge && <KeyRound size={24} aria-hidden />}
+			{remote && !openBridge && <Gyroscope state="idle" size={56} />}
+			{!remote && <ShieldAlert size={22} aria-hidden style={{ color: "var(--err)" }} />}
+			<h1 className="gy-centered-title text-[15px] font-medium">
 				{remote ? "Sign in to Gyre" : "Not authorized"}
-			</div>
-			<div className="max-w-sm text-center text-[12.5px]" style={{ color: "var(--chrome-muted)" }}>
+			</h1>
+			<div className="gy-centered-copy max-w-sm text-center text-[12.5px]">
 				Open the link the gateway printed (it ends in <span className="font-mono">#token=…</span>), or paste the token.
 			</div>
 			<form
-				className="flex gap-2"
+				className="gy-login-form flex gap-2"
 				onSubmit={e => {
 					e.preventDefault();
 					void submit();
@@ -159,6 +170,7 @@ function Login() {
 				<input
 					className="gy-input w-72 font-mono"
 					type="password"
+					aria-label="Gateway token"
 					placeholder="gateway token"
 					value={value}
 					onChange={e => setValue(e.target.value)}
@@ -169,7 +181,7 @@ function Login() {
 				</button>
 			</form>
 			{error && (
-				<div className="text-[12px]" style={{ color: "var(--err)" }}>
+				<div role="alert" className="text-[12px]" style={{ color: "var(--err)" }}>
 					{error}
 				</div>
 			)}
@@ -177,6 +189,12 @@ function Login() {
 	);
 }
 
-function Centered({ children }: { children: React.ReactNode }) {
-	return <div className="flex h-full flex-col items-center justify-center gap-4">{children}</div>;
+function Centered({ children, openBridge }: { children: React.ReactNode; openBridge: boolean }) {
+	if (openBridge) return (
+		<div className="flex h-full flex-col">
+			<header className="gy-ob-topbar"><span className="gy-ob-brand">Gyre</span></header>
+			<main className="gy-centered flex min-h-0 flex-1 flex-col items-center justify-center gap-4">{children}</main>
+		</div>
+	);
+	return <div className="gy-centered flex h-full flex-col items-center justify-center gap-4">{children}</div>;
 }

@@ -1,15 +1,7 @@
-import Editor, { loader } from "@monaco-editor/react";
-// Core editor + syntax-only languages: editing plain text needs no language workers.
-import * as monaco from "monaco-editor/editor/editor.api";
-import "monaco-editor/basic-languages/monaco.contribution";
-import EditorWorker from "monaco-editor/editor/editor.worker?worker";
+import Editor from "@monaco-editor/react";
 import { useRef } from "react";
 import { useApp } from "../store/app";
-import { THEMES } from "../lib/themes";
-
-// Bundle Monaco locally (no CDN) so the desktop app works offline.
-self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
-loader.config({ monaco: monaco as unknown as typeof import("monaco-editor") });
+import { editorTheme } from "./monaco";
 
 /**
  * A Monaco editor for one file. Read-only unless `readOnly` is false; then `onChange`
@@ -32,7 +24,7 @@ export default function MonacoViewer({
 	onChange?: (value: string) => void;
 	onSave?: () => void;
 }) {
-	const theme = useApp(s => s.theme);
+	const theme = useApp(s => editorTheme(s.layoutMode, s.theme));
 	const fontSize = useApp(s => s.fontSize);
 	const saveRef = useRef(onSave);
 	saveRef.current = onSave;
@@ -51,7 +43,7 @@ export default function MonacoViewer({
 			<Editor
 				path={modelKey ? `${modelKey}/${path}` : path}
 				value={content}
-				theme={THEMES[theme].scheme === "light" ? "vs" : "vs-dark"}
+				theme={theme}
 				onChange={value => onChange?.(value ?? "")}
 				options={{
 					readOnly,

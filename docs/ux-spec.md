@@ -4,11 +4,11 @@ For installation and project setup, see the [README](../README.md).
 
 ## Workspaces and panes
 
-A workspace groups panes. Use the minimaps in the top bar to switch workspaces and see which chats are running, need attention, finished or failed. Use the workspace menu to rename a workspace and the pane menu to move panes between workspaces.
+A workspace groups views. In OpenBridge, use **Application navigation** to switch workspaces or open pages such as Chat, Files, Review, and Task Manager. The top bar shows your current workspace and page. On narrower screens, the navigation button opens a drawer. Each open view gets a tab. Choose **Open alongside** in the tab bar to pin a second view. When the workspace is too narrow for a split, Gyre shows the selected view and keeps both tabs available. Use **View actions** to move a view between workspaces.
 
-New panes split the largest docked pane along its longer side. When space runs out, Gyre moves the least recently focused docked panes to the hidden bar and restores them as space returns. A pane you hide manually stays there until you restore it. Hover a chip in the hidden bar to preview its pane. Terminals show a placeholder. Click a chip to restore the pane.
+In Classic, use the minimaps in the top bar to switch workspaces and see which chats are running, need attention, finished or failed. New panes split the largest docked pane along its longer side. When space runs out, Gyre moves the least recently focused docked panes to the hidden bar and restores them as space returns. A pane you hide manually stays there until you restore it. Hover a chip in the hidden bar to preview its pane. Terminals show a placeholder. Click a chip to restore the pane.
 
-Choose **Float** in the pane menu, drag the title bar to move the pane and drag its corner to resize it. Use **Dock into grid** to return it to the tiling layout. Terminals keep running across layout changes. At 767 CSS pixels wide or less, Gyre shows one pane at a time with a bottom tab strip.
+In Classic, choose **Float** in the pane menu, drag the title bar to move the pane and drag its corner to resize it. Use **Dock into grid** to return it to the tiling layout. At 767 CSS pixels wide or less, Classic shows one pane at a time with a bottom tab strip. Terminals keep running across layout changes.
 
 ## Chats and settings
 
@@ -68,6 +68,8 @@ Choose **Float** in the pane menu, drag the title bar to move the pane and drag 
 
 ### Keyboard mode
 
+In OpenBridge, **1–9** selects view tabs, **F** toggles a split for the focused view, and **Z** focuses one view or restores the split. The following geometry shortcuts apply to Classic.
+
 | Keys | Action |
 |---|---|
 | W / A / S / D | Focus up, left, down or right. |
@@ -80,9 +82,13 @@ Choose **Float** in the pane menu, drag the title bar to move the pane and drag 
 | N / T | Open a chat or terminal. |
 | Esc, Enter or Alt+M | Leave keyboard mode. |
 
-## Themes and visual state
+## Layout, themes, and visual state
 
-Choose a theme under **Settings → General**, from the workspace name menu or by searching `Theme:` in the palette. Gyre starts with Graphite and remembers your selection in the browser.
+Choose **Classic** or **OpenBridge** under **Settings → General → Layout** or search `Layout:` in the command palette. Gyre starts in Classic and remembers the layout in the browser. Each layout remembers its own arrangement. Open views, chat drafts, file edits, and running sessions carry over when you switch.
+
+The OpenBridge top bar shows gateway status and **Needs attention**. Open it to respond to a question or review a plan from any workspace. Switch to **History** to see previous notifications. You can also press **Alt+N**.
+
+In OpenBridge, use **Display palette** in the top bar or under **Settings → General → Display** to select Bright, Day, Dusk, or Night. Day is the initial palette unless an OpenBridge theme is already saved. Classic starts with Graphite and remembers its own theme. Both layouts support searching `Theme:` in the command palette. Classic offers these theme families under **Settings → General → Theme**.
 
 | Family | Light | Dark |
 |---|---|---|
@@ -92,17 +98,17 @@ Choose a theme under **Settings → General**, from the workspace name menu or b
 | Dune | Dune | Dusk |
 | OpenBridge | Bright, Day | Dusk, Night |
 
-The [OpenBridge themes](https://www.openbridge.no/) use flat panels and controls. The gyroscope uses each variant's instrument and warning colors.
+Gyre's OpenBridge layout uses a global top bar, grouped navigation, flat panels and controls, and four display palettes drawn from the public design system. [OpenBridge design guidance](https://www.openbridge.no/)
 
-The gyroscope in the top bar drifts when idle, spins up during work and turns toward the viewer when a question or plan needs attention. It uses a still pose when reduced motion is enabled. Click it to open the palette. See [Gyroscope.tsx](../packages/web/src/shell/Gyroscope.tsx).
+The Classic gyroscope in the top bar drifts when idle, spins up during work and turns toward the viewer when a question or plan needs attention. It uses the selected theme's instrument and warning colors, and a still pose when reduced motion is enabled. Click it to open the palette. See [Gyroscope.tsx](../packages/web/src/shell/Gyroscope.tsx).
 
-Theme colors and pane styles are in [styles.css](../packages/web/src/styles.css) and [openbridge.css](../packages/web/src/openbridge.css). The [theme registry](../packages/web/src/lib/themes.tsx) provides the families, swatches, terminal and graph colors, and the light/dark selection for renderers such as Monaco. The interface uses Space Grotesk and JetBrains Mono.
+Theme colors and pane styles are in [styles.css](../packages/web/src/styles.css) and [openbridge.css](../packages/web/src/openbridge.css). The OpenBridge interface uses React and Radix with dedicated styles for the [layout](../packages/web/src/openbridge-layout.css), [controls](../packages/web/src/openbridge-controls.css), and [pages](../packages/web/src/openbridge-pages.css). The [theme registry](../packages/web/src/lib/themes.tsx) provides terminal and graph colors and the light/dark selection for renderers such as Monaco. Classic uses Space Grotesk, OpenBridge uses Noto Sans, and both use JetBrains Mono for code.
 
 ## UI integration points
 
 | Surface | Implementation | Data source |
 |---|---|---|
-| Layout and pane titles | [app store](../packages/web/src/store/app.ts), [PaneGrid](../packages/web/src/shell/PaneGrid.tsx), [pane titles](../packages/web/src/shell/panes.ts) | Gateway workspace layouts, session names and user messages |
+| Layout and pane titles | [app store](../packages/web/src/store/app.ts), [PaneGrid](../packages/web/src/shell/PaneGrid.tsx), [OpenBridgeWorkspace](../packages/web/src/shell/OpenBridgeWorkspace.tsx), [pane titles](../packages/web/src/shell/panes.ts) | Gateway workspace layouts, browser-stored OpenBridge view selection and pinning, session names and user messages |
 | Transcript, inline file links and dialogs | [Transcript](../packages/web/src/chat/Transcript.tsx), [Markdown](../packages/web/src/chat/Markdown.tsx), [DialogCard](../packages/web/src/chat/DialogCard.tsx) | omp `get_messages`, message events and `extension_ui_request`, plus gateway `/api/fs/stat` for file links |
 | Sub-agent transcripts | [SubagentCard](../packages/web/src/chat/SubagentCard.tsx), [SubagentPane](../packages/web/src/panes/SubagentPane.tsx) | omp lifecycle and progress events, live `subagent_event` frames, and incremental history via `get_subagent_messages` |
 | Objectives and Event graph | [ObjectivesPane](../packages/web/src/panes/ObjectivesPane.tsx), [GraphPane](../packages/web/src/panes/GraphPane.tsx) | omp goal state, todo phases and the chat store's transcript, tool executions and sub-agents |

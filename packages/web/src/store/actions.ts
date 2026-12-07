@@ -12,6 +12,10 @@ import { textOf } from "../lib/omp";
 import { openBrowserPane, openChatPane, paneIdsInOrder, useApp } from "./app";
 import { attachChat, closeChat } from "./chat-lifecycle";
 import { loadHistory, resetTranscript, useChats } from "./chats";
+import { discardComposerDraft } from "./composer-drafts";
+import { discardFeedback } from "./feedback-drafts";
+import { discardHookDraft, unsavedHookLabel } from "./hook-drafts";
+import { confirmWorkspaceAction } from "./workspace-dialogs";
 
 // ---------------------------------------------------------------- registries
 
@@ -40,7 +44,12 @@ export const snapshots = new Map<string, { text: string; role: string; model?: s
 
 export function closePaneResources(pane: PaneSpec): void {
 	keptFileDrafts.delete(pane.id);
-	if (pane.kind === "chat") closeChat(pane.id);
+	if (pane.kind === "hooks") discardHookDraft(pane.id);
+	if (pane.kind === "plan" || pane.kind === "review") discardFeedback(pane.id);
+	if (pane.kind === "chat") {
+		discardComposerDraft(pane.id);
+		closeChat(pane.id);
+	}
 	// A remote browser pane may hold a preview proxy; the gateway stops it when nobody does.
 	if (pane.kind === "browser") void api(`/api/preview?paneId=${encodeURIComponent(pane.id)}`, { method: "DELETE" }).catch(() => undefined);
 	if (pane.kind === "terminal") {
@@ -50,9 +59,9 @@ export function closePaneResources(pane: PaneSpec): void {
 	}
 }
 
-export function closePaneAndResources(pane: PaneSpec): void {
-	const unsaved = unsavedPanes.get(pane.id);
-	if (unsaved && !confirm(`${unsaved} has unsaved changes. Close it and discard them?`)) return;
+export async function closePaneAndResources(pane: PaneSpec): Promise<void> {
+	const unsaved = unsavedPanes.get(pane.id) ?? unsavedHookLabel(pane.id);
+	if (unsaved && !await confirmWorkspaceAction(`${unsaved} has unsaved changes. Close it and discard them?`, "Discard and close")) return;
 	unsavedPanes.delete(pane.id);
 	closePaneResources(pane);
 	useApp.getState().closePane(pane.id);
@@ -72,9 +81,10 @@ export function numberedPanes(ws: Workspace | null | undefined): string[] {
 // ---------------------------------------------------------------- composing into a chat
 
 export function targetChatPane(projectId?: string): string | null {
-	const ws = useApp.getState().activeWorkspace();
+	const app = useApp.getState();
+	const ws = app.activeWorkspace();
 	if (!ws) return null;
-	const focused = ws.focusedPaneId ? ws.panes[ws.focusedPaneId] : undefined;
+	const focused = app.focusedPane();
 	if (focused?.kind === "chat") return focused.id;
 	if (focused?.chatId) return focused.chatId;
 	const chats = Object.values(ws.panes).filter(p => p.kind === "chat");
@@ -223,10 +233,10 @@ export function openImage(chatId: string | undefined, src: string, name?: string
  * are discarded only after the user agrees; declining leaves the pane and its edits as
  * they are. Returns whether the pane now shows `path`.
  */
-export function navigateFilePane(pane: PaneSpec, path: string): boolean {
+export async function navigateFilePane(pane: PaneSpec, path: string): Promise<boolean> {
 	if (pane.filePath === path) return true;
 	const unsaved = unsavedPanes.get(pane.id) ?? keptFileDrafts.get(pane.id)?.file.path;
-	if (unsaved && !confirm(`Discard unsaved changes to ${unsaved}?`)) return false;
+	if (unsaved && !await confirmWorkspaceAction(`Discard unsaved changes to ${unsaved}?`, "Discard changes")) return false;
 	unsavedPanes.delete(pane.id);
 	keptFileDrafts.delete(pane.id);
 	useApp.getState().updatePane(pane.id, { filePath: path });
@@ -238,7 +248,7 @@ export function openFile(projectId: string | undefined, path: string): void {
 	if (!projectId) return;
 	const existing = Object.values(app.activeWorkspace()?.panes ?? {}).find(p => p.kind === "file" && p.projectId === projectId);
 	if (existing) {
-		if (navigateFilePane(existing, path)) app.revealPane(existing.id);
+		void navigateFilePane(existing, path).then(opened => { if (opened) app.revealPane(existing.id); });
 		return;
 	}
 	app.addPane({ kind: "file", projectId, filePath: path });

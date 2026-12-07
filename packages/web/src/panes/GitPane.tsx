@@ -4,6 +4,7 @@
  * gateway runs the git CLI (`packages/gateway/src/git.ts`). With
  * `pane.revision` the pane is a read-only view of one commit.
  */
+import { confirmWorkspaceAction } from "../store/workspace-dialogs";
 import type { GitCommitInfo, GitDiff, GitFile, GitHunk, GitHunkAction, GitStatus, PaneSpec } from "@gyre/protocol";
 import { ArrowDown, ArrowUp, GitBranch, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw, Sparkles, Undo2 } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -142,21 +143,21 @@ function WorkingTreeView({ pane, projectId, focused }: { pane: PaneSpec; project
 	const selectedFile = selection ? status.files.find(f => f.path === selection.path) : undefined;
 	const stagedCount = groups.staged.length;
 
-	const fileAction = (action: "stage" | "unstage" | "discard", files: GitFile[]) => {
+	const fileAction = async (action: "stage" | "unstage" | "discard", files: GitFile[]) => {
 		if (!files.length) return;
 		if (action === "discard") {
 			const untracked = files.filter(f => f.untracked).length;
 			const what = files.length === 1 ? files[0]!.path : `${files.length} files`;
 			const detail = untracked ? ` ${untracked === files.length ? "Untracked files are deleted." : `${untracked} untracked file(s) will be deleted.`}` : "";
-			if (!confirm(`Discard unstaged changes to ${what}?${detail} This cannot be undone.`)) return;
+			if (!await confirmWorkspaceAction(`Discard unstaged changes to ${what}?${detail} This cannot be undone.`, "Discard changes")) return;
 		}
 		const label = action === "stage" ? "Staging" : action === "unstage" ? "Unstaging" : "Discarding";
 		void run(label, () => post(projectId, action, { paths: files.map(f => f.path) }));
 	};
 
-	const hunkAction = (action: GitHunkAction, hunk: GitHunk) => {
+	const hunkAction = async (action: GitHunkAction, hunk: GitHunk) => {
 		if (!selection) return;
-		if (action === "discard" && !confirm(`Discard this hunk of ${selection.path}? This cannot be undone.`)) return;
+		if (action === "discard" && !await confirmWorkspaceAction(`Discard this hunk of ${selection.path}? This cannot be undone.`, "Discard hunk")) return;
 		const label = action === "stage" ? "Staging hunk" : action === "unstage" ? "Unstaging hunk" : "Discarding hunk";
 		void run(label, () => post(projectId, "hunk", { path: selection.path, id: hunk.id, action }));
 	};
@@ -164,7 +165,7 @@ function WorkingTreeView({ pane, projectId, focused }: { pane: PaneSpec; project
 	return (
 		<div ref={rootRef} className={`flex h-full min-h-0 ${narrow ? "flex-col" : ""}`}>
 			<aside
-				className={`flex min-h-0 shrink-0 flex-col ${narrow ? "max-h-[55%] border-b" : "w-72 border-r"}`}
+				className={`gy-git-list flex min-h-0 shrink-0 flex-col ${narrow ? "max-h-[55%] border-b" : "w-72 border-r"}`}
 				style={{ borderColor: "var(--border)" }}
 			>
 				<BranchBar status={status} busy={busy} onRefresh={() => void refresh()} />
@@ -246,7 +247,7 @@ function WorkingTreeView({ pane, projectId, focused }: { pane: PaneSpec; project
 
 function BranchBar({ status, busy, onRefresh }: { status: GitStatus; busy: string | null; onRefresh: () => void }) {
 	return (
-		<div className="flex items-center gap-1.5 border-b px-2 py-1.5 text-[12.5px]" style={{ borderColor: "var(--border)" }}>
+		<div className="gy-git-toolbar flex items-center gap-1.5 border-b px-2 py-1.5 text-[12.5px]" style={{ borderColor: "var(--border)" }}>
 			<GitBranch size={13} style={{ color: "var(--highlight)" }} />
 			<span className="min-w-0 truncate font-medium" title={status.root}>
 				{status.branch ?? (status.headSha ? `detached at ${status.headSha.slice(0, 7)}` : "no commits yet")}

@@ -24,6 +24,30 @@ const typography = Object.fromEntries(
 		.map(([key, value]) => [key, `calc(${value} * var(--gyre-font-scale))`]),
 );
 
+const openBridgeTheme = {
+	...typography,
+	fontBody: "var(--ob-ui-font)",
+	fontHeading: "var(--ob-ui-font)",
+	fontLabel: "var(--ob-ui-font)",
+	background: "var(--ob-background)",
+	foreground: "var(--ob-background)",
+	popoverBackground: "var(--ob-background)",
+	elevated: "var(--ob-section)",
+	sunk: "var(--ob-section)",
+	highlight: "var(--ob-selected)",
+	textNeutralPrimary: "var(--text)",
+	textNeutralSecondary: "var(--text-dim)",
+	textNeutralLink: "var(--info)",
+	interactiveAccentDefault: "var(--accent)",
+	interactiveAccentHover: "var(--ob-focus)",
+	borderDefault: "var(--ob-divider)",
+	borderInteractive: "var(--border-strong)",
+	borderInteractiveSelected: "var(--ob-focus)",
+	radiusM: "var(--ob-radius)",
+	radiusL: "var(--ob-radius)",
+	defaultChartPalette: ["var(--accent)", "var(--tool)", "var(--think)", "var(--ok)", "var(--warn)"],
+};
+
 class RenderBoundary extends Component<{ children: ReactNode; fallback: (error: string) => ReactNode; resetKey: string }, { error: string | null; key: string }> {
 	state = { error: null as string | null, key: this.props.resetKey };
 	static getDerivedStateFromError(error: unknown) {
@@ -49,6 +73,7 @@ function describe(errors: OpenUIError[]): string | null {
 
 export default function OpenUIBlock({ code, chatId, streaming, interactive }: { code: string; chatId?: string; streaming?: boolean; interactive?: boolean }) {
 	const theme = useApp(s => s.theme);
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
 	const [view, setView] = useState<"rendered" | "source">("rendered");
 	const [errors, setErrors] = useState<string | null>(null);
 	const [empty, setEmpty] = useState(false);
@@ -104,7 +129,7 @@ export default function OpenUIBlock({ code, chatId, streaming, interactive }: { 
 			) : (
 				<>
 					<div className="gy-openui p-3" style={failed ? { display: "none" } : undefined} data-interactive={interactive ? "true" : "false"}>
-						<ThemeProvider mode={THEMES[theme].scheme === "light" ? "light" : "dark"} lightTheme={typography} cssSelector=".gy-openui">
+						<ThemeProvider mode={THEMES[theme].scheme === "light" ? "light" : "dark"} lightTheme={openBridge ? openBridgeTheme : typography} cssSelector=".gy-openui">
 							<RenderBoundary resetKey={code} fallback={fallback}>
 								<Renderer response={code} library={openuiLibrary} isStreaming={!!streaming} onAction={onAction} onParseResult={onParseResult} onError={onError} />
 							</RenderBoundary>

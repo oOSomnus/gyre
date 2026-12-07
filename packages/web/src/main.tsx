@@ -23,6 +23,7 @@ window.addEventListener("unhandledrejection", e => report("rejection", String((e
 
 // Apply appearance preferences before the first render.
 document.documentElement.dataset.theme = readTheme();
+document.documentElement.dataset.layout = useApp.getState().layoutMode;
 applyFontSize(useApp.getState().fontSize);
 wireChatStore({ accepts: chatLifecycle.accepts });
 wireOmpStatus();

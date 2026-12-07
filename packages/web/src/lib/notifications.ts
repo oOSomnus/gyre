@@ -4,6 +4,7 @@
  * job settling, and warnings or errors the agent or an extension reported. Pure, so the
  * transitions are testable; the store and the UI live in `store/notifications.ts`.
  */
+import type { Workspace } from "@gyre/protocol";
 import type { ChatState } from "../store/chats";
 
 export type NotificationKind = "needs-you" | "done" | "error" | "plan" | "job" | "warning";
@@ -17,6 +18,28 @@ export interface NotificationDraft {
 	extensionPath?: string;
 	/** Dedupe key: the same event replayed after a reconnect is not raised twice. */
 	key: string;
+}
+
+export interface PendingAttention {
+	chatId: string;
+	workspaceName: string;
+	kind: "question" | "plan";
+	title: string;
+}
+
+export function pendingAttention(workspaces: Workspace[], chats: Record<string, ChatState>): PendingAttention[] {
+	const entries: PendingAttention[] = [];
+	for (const workspace of workspaces) {
+		for (const pane of Object.values(workspace.panes)) {
+			if (pane.kind !== "chat") continue;
+			const chat = chats[pane.id];
+			const request = chat?.pendingUi.at(-1);
+			const target = { chatId: pane.id, workspaceName: workspace.name };
+			if (request) entries.push({ ...target, kind: "question", title: String(request.title || request.message || "Respond to request") });
+			if (chat?.plan?.phase === "reviewing") entries.push({ ...target, kind: "plan", title: chat.plan.title || "Review plan" });
+		}
+	}
+	return entries;
 }
 
 const short = (text: string, max = 160) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);

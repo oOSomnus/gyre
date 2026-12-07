@@ -90,7 +90,7 @@ export function BrowserPane({ pane }: { pane: PaneSpec }) {
 	return (
 		<div className="flex h-full min-h-0 flex-col" style={{ background: "var(--panel)" }} data-browser-pane>
 			<form
-				className="flex shrink-0 items-center gap-1 border-b px-1.5 py-1"
+				className="gy-browser-toolbar flex shrink-0 items-center gap-1 border-b px-1.5 py-1"
 				style={{ borderColor: "var(--border)" }}
 				onSubmit={e => {
 					e.preventDefault();

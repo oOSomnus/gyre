@@ -1,8 +1,9 @@
 import type { FsEntry, FsFile, FsWriteResult, PaneSpec } from "@gyre/protocol";
-import { ChevronDown, ChevronRight, File, FilePlus, Folder, Loader2, Save } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, File, FilePlus, Folder, Loader2, Save } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api, GatewayError } from "../lib/gateway";
 import { keptFileDrafts, navigateFilePane, unsavedPanes } from "../store/actions";
+import { promptWorkspace, showWorkspaceError } from "../store/workspace-dialogs";
 import { useApp } from "../store/app";
 
 const MonacoViewer = lazy(() => import("./MonacoViewer"));
@@ -89,6 +90,9 @@ export function FilePane({ pane }: { pane: PaneSpec }) {
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [readError, setReadError] = useState<string | null>(null);
+	const openBridge = useApp(s => s.layoutMode === "openbridge");
+	const [showTree, setShowTree] = useState(!pane.filePath);
+	useEffect(() => setShowTree(!pane.filePath), [pane.filePath]);
 	const projectId = pane.projectId;
 	const draftRef = useRef(draft);
 	draftRef.current = draft;
@@ -246,45 +250,48 @@ export function FilePane({ pane }: { pane: PaneSpec }) {
 		}
 	};
 
-	const openPath = (path: string) => {
-		navigateFilePane(pane, path);
+	const openPath = async (path: string) => {
+		if (await navigateFilePane(pane, path)) setShowTree(false);
 	};
 
 	const newFile = async () => {
 		if (!projectId) return;
 		const dir = pane.filePath?.includes("/") ? `${pane.filePath.slice(0, pane.filePath.lastIndexOf("/"))}/` : "";
-		const path = prompt("New file (path relative to the project):", dir)?.trim().replace(/^\/+/, "");
+		const path = (await promptWorkspace("New file (path relative to the project)", "Create file", dir))?.trim().replace(/^\/+/, "");
 		if (!path || path.endsWith("/")) return;
 		try {
 			await api<FsWriteResult>("/api/fs/write", { method: "PUT", body: JSON.stringify({ projectId, path, content: "", baseVersion: null }) });
 			setTreeKey(k => k + 1);
 			openPath(path);
 		} catch (e) {
-			alert(`Could not create ${path}: ${(e as Error).message}`);
+			showWorkspaceError(`Could not create ${path}: ${(e as Error).message}`);
 		}
 	};
 
 	if (!projectId) return <div className="p-4">No project selected.</div>;
 
 	return (
-		<div className="flex h-full min-h-0">
-			<div className="flex w-60 shrink-0 flex-col border-r" style={{ borderColor: "var(--border)" }}>
-				<div className="flex items-center justify-end px-1 pt-1">
+		<div className="gy-file-layout flex h-full min-h-0" data-show-tree={showTree}>
+			<div className="gy-file-tree flex w-60 shrink-0 flex-col border-r" style={{ borderColor: "var(--border)" }}>
+				<div className="gy-file-toolbar flex items-center justify-end px-1 pt-1">
+					{openBridge && <h2>Project files</h2>}
 					<button type="button" className="gy-btn" title="New file" aria-label="New file" onClick={() => void newFile()}>
 						<FilePlus size={13} />
 					</button>
 				</div>
 				<div className="min-h-0 flex-1 overflow-auto p-1" key={treeKey}>
+					{error && <div className="p-2 text-[12px]" role="alert" style={{ color: "var(--err)" }}>{error}</div>}
 					{root === null && !error && <Loader2 size={14} className="m-2 animate-spin" />}
 					{root?.map(entry => (
 						<TreeNode key={entry.path} projectId={projectId} entry={entry} depth={0} selected={pane.filePath} onOpen={openPath} />
 					))}
 				</div>
 			</div>
-			<div className="flex min-w-0 flex-1 flex-col">
-				{(error || readError) && (
+			<div className="gy-file-document flex min-w-0 flex-1 flex-col">
+				{openBridge && <button type="button" className="gy-ob-control gy-file-back" onClick={() => setShowTree(true)}><ArrowLeft size={18} /> Project files</button>}
+				{readError && (
 					<div className="p-3 text-[12px]" style={{ color: "var(--err)" }}>
-						{error || readError}
+						{readError}
 					</div>
 				)}
 				{!pane.filePath && !error && (

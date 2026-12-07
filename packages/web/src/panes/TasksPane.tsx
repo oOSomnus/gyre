@@ -104,7 +104,7 @@ export function TasksPane(_props: { pane: PaneSpec }) {
 	);
 
 	return (
-		<div className="h-full overflow-auto" style={{ background: "var(--panel)" }}>
+		<div className="gy-tasks-list h-full overflow-auto" style={{ background: "var(--panel)" }}>
 			{(error || actionError) && (
 				<div className="gy-row text-[12px]" style={{ color: "var(--err)" }}>
 					{actionError || error}

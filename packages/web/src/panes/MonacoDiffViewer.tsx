@@ -1,14 +1,7 @@
-import { DiffEditor, loader } from "@monaco-editor/react";
-// Same local Monaco bundle as MonacoViewer (no CDN, syntax-only languages).
-import * as monaco from "monaco-editor/editor/editor.api";
-import "monaco-editor/basic-languages/monaco.contribution";
-import EditorWorker from "monaco-editor/editor/editor.worker?worker";
+import { DiffEditor } from "@monaco-editor/react";
 import { useEffect, useRef } from "react";
 import { useApp } from "../store/app";
-import { THEMES } from "../lib/themes";
-
-self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
-loader.config({ monaco: monaco as unknown as typeof import("monaco-editor") });
+import { editorTheme, monaco } from "./monaco";
 
 /** Monaco's language id for a file path, from the registered extensions and file names. */
 function languageFor(path: string): string | undefined {
@@ -46,7 +39,7 @@ export default function MonacoDiffViewer({
 	/** Called with a 1-based new-side line when its line number is clicked (review comments). */
 	onLineClick?: (line: number) => void;
 }) {
-	const theme = useApp(s => s.theme);
+	const theme = useApp(s => editorTheme(s.layoutMode, s.theme));
 	const fontSize = useApp(s => s.fontSize);
 	const editorRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null);
 	const lineClickRef = useRef(onLineClick);
@@ -84,7 +77,7 @@ export default function MonacoDiffViewer({
 			language={languageFor(path)}
 			originalModelPath={`gitdiff://${modelKey}-${mountId}/a/${encoded}`}
 			modifiedModelPath={`gitdiff://${modelKey}-${mountId}/b/${encoded}`}
-			theme={THEMES[theme].scheme === "light" ? "vs" : "vs-dark"}
+			theme={theme}
 			keepCurrentOriginalModel
 			keepCurrentModifiedModel
 			onMount={editor => {

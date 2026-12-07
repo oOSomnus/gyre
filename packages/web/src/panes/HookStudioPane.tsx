@@ -4,9 +4,11 @@
  * the module; the editor saves it conditionally on the version read. omp loads hooks
  * when a chat starts, so saving offers to restart the affected chats.
  */
+import { confirmWorkspaceAction } from "../store/workspace-dialogs";
 import type { HookFile, HookPhase, PaneSpec } from "@gyre/protocol";
 import { FilePlus2, Loader2, Plus, RotateCw, Save, Trash2, Webhook, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "zustand";
 import { api, GatewayError } from "../lib/gateway";
 import {
 	ACTIONS,
@@ -20,44 +22,29 @@ import {
 	suggestedName,
 	TRIGGERS,
 } from "../lib/hook-templates";
-import { unsavedPanes } from "../store/actions";
 import { useApp } from "../store/app";
+import { type HookDraft, hookDraft, hookIsDirty, hookKey, resetHookDraft, unsavedHookLabel } from "../store/hook-drafts";
 
 const MonacoViewer = lazy(() => import("./MonacoViewer"));
 
 type Scope = HookFile["scope"];
 
-/** The hook open in the editor. `version` null: not saved yet. */
-interface Editing {
-	scope: Scope;
-	phase: HookPhase;
-	name: string;
-	content: string;
-	version: string | null;
-	/** Where the file is saved now, so a rename or move replaces it. */
-	saved?: { scope: Scope; phase: HookPhase; name: string };
-}
-
-const keyOf = (h: { scope: Scope; phase: HookPhase; name: string }) => `${h.scope}:${h.phase}:${h.name}`;
-
 export function HookStudioPane({ pane }: { pane: PaneSpec }) {
 	const projects = useApp(s => s.projects);
 	const updatePane = useApp(s => s.updatePane);
-	const [projectId, setProjectIdState] = useState<string | undefined>(pane.projectId ?? projects[0]?.id);
+	const [draft] = useState(() => hookDraft(pane.id, pane.projectId ?? projects[0]?.id));
+	const projectId = useStore(draft, s => s.projectId);
 	// The pane's spec follows what it shows (project, open hook), so a notification about a
 	// hook can tell whether this pane already shows it.
 	const setProjectId = (id: string | undefined) => {
-		setProjectIdState(id);
+		resetHookDraft(draft, id);
 		updatePane(pane.id, { projectId: id, section: undefined });
 	};
-	const section = pane.section;
 	const setSection = useCallback(
-		(next: string | undefined) => {
-			if (next !== section) updatePane(pane.id, { section: next });
-		},
-		[pane.id, section, updatePane],
+		(next: string | undefined) => updatePane(pane.id, { section: next }),
+		[pane.id, updatePane],
 	);
-	return <HookStudio key={projectId ?? "user"} paneId={pane.id} initial={pane.section} projectId={projectId} setProjectId={setProjectId} setSection={setSection} />;
+	return <HookStudio key={projectId ?? "user"} paneId={pane.id} initial={pane.section} draft={draft} projectId={projectId} setProjectId={setProjectId} setSection={setSection} />;
 }
 
 /** Restarting user-wide covers a project restart; keep the widest scope still pending. */
@@ -66,6 +53,7 @@ const widest = (scopes: Array<Scope | null>): Scope => (scopes.includes("user") 
 function HookStudio({
 	paneId,
 	initial,
+	draft,
 	projectId,
 	setProjectId,
 	setSection,
@@ -73,6 +61,7 @@ function HookStudio({
 	paneId: string;
 	/** `scope:phase:name` to open first (e.g. from an error notification). */
 	initial?: string;
+	draft: HookDraft;
 	projectId?: string;
 	setProjectId: (id: string | undefined) => void;
 	/** Record the open hook (`scope:phase:name`) in the pane's spec. */
@@ -81,25 +70,18 @@ function HookStudio({
 	const projects = useApp(s => s.projects);
 	const [hooks, setHooks] = useState<HookFile[] | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
-	const [editing, setEditing] = useState<Editing | null>(null);
-	/** Text in the editor; differs from `editing.content` while unsaved. */
-	const [buffer, setBuffer] = useState("");
-	const [creating, setCreating] = useState(false);
-	const [form, setForm] = useState<HookForm>(EMPTY_FORM);
-	const [busy, setBusy] = useState(false);
-	const [message, setMessage] = useState<{ text: string; tone: "ok" | "err" } | null>(null);
-	const [diagnostics, setDiagnostics] = useState<string[]>([]);
-	const [restartable, setRestartable] = useState<Scope | null>(null);
+	const { editing, buffer, creating, form, busy, message, diagnostics, restartable } = useStore(draft);
+	const setDraft = draft.setState;
 	const loadGeneration = useRef(0);
 	/**
 	 * Bumped whenever the editor changes hands (another hook opened, a new draft started):
 	 * a read, save or delete that finishes afterwards leaves the editor alone.
 	 */
-	const editorGeneration = useRef(0);
+	const { editorGeneration } = draft;
 	const [initialTarget] = useState(initial);
 	const project = projects.find(p => p.id === projectId);
-	const moved = !!editing?.saved && keyOf(editing.saved) !== keyOf(editing);
-	const dirty = !!editing && (buffer !== editing.content || editing.version === null || moved);
+	const moved = !!editing?.saved && hookKey(editing.saved) !== hookKey(editing);
+	const dirty = hookIsDirty(editing, buffer);
 
 	const load = useCallback(async () => {
 		const generation = ++loadGeneration.current;
@@ -125,51 +107,46 @@ function HookStudio({
 				const file = await api<HookFile>(`/api/hooks/file?${query}`);
 				if (generation !== editorGeneration.current) return;
 				const content = file.content ?? "";
-				setEditing({ scope: file.scope, phase: file.phase, name: file.name, content, version: file.version ?? null, saved: { scope: file.scope, phase: file.phase, name: file.name } });
-				setBuffer(content);
-				setCreating(false);
-				setDiagnostics([]);
-				setMessage(null);
-				setSection(keyOf(file));
+				setDraft({
+					editing: { scope: file.scope, phase: file.phase, name: file.name, content, version: file.version ?? null, saved: { scope: file.scope, phase: file.phase, name: file.name } },
+					buffer: content, creating: false, diagnostics: [], message: null,
+				});
+				setSection(hookKey(file));
 			} catch (e) {
-				if (generation === editorGeneration.current) setMessage({ text: (e as Error).message, tone: "err" });
+				if (generation === editorGeneration.current) setDraft({ message: { text: (e as Error).message, tone: "err" } });
 			}
 		},
-		[projectId, setSection],
+		[editorGeneration, projectId, setDraft, setSection],
 	);
 
 	useEffect(() => {
+		let mounted = true;
+		const generation = editorGeneration.current;
 		void load().then(list => {
-			const target = initialTarget && list?.find(h => keyOf(h) === initialTarget);
-			if (target) void open(target);
+			const { editing, creating } = draft.getState();
+			const target = initialTarget && list?.find(h => hookKey(h) === initialTarget);
+			if (mounted && target && generation === editorGeneration.current && !editing && !creating) void open(target);
 		});
-	}, [load, open, initialTarget]);
-
-	useEffect(() => {
-		if (dirty && editing) unsavedPanes.set(paneId, `Hook ${editing.name}`);
-		else unsavedPanes.delete(paneId);
-	}, [dirty, editing, paneId]);
-	useEffect(() => () => void unsavedPanes.delete(paneId), [paneId]);
+		return () => { mounted = false; };
+	}, [draft, editorGeneration, load, open, initialTarget]);
 
 	// While a save or delete is in flight the editor stays put: its result belongs to this hook.
-	const confirmDiscard = () => !busy && (!dirty || confirm(`Discard unsaved changes to ${editing?.name}?`));
+	const confirmDiscard = async () => {
+		if (draft.getState().busy) return false;
+		const unsaved = unsavedHookLabel(paneId);
+		return !unsaved || await confirmWorkspaceAction(`Discard unsaved changes to ${unsaved}?`, "Discard changes");
+	};
 
-	const startNew = () => {
-		if (!confirmDiscard()) return;
+	const startNew = async () => {
+		if (!await confirmDiscard()) return;
 		editorGeneration.current++;
 		setSection(undefined);
-		setEditing(null);
-		setCreating(true);
-		setForm(EMPTY_FORM);
-		setDiagnostics([]);
-		setMessage(null);
+		setDraft({ editing: null, creating: true, form: EMPTY_FORM, buffer: "", diagnostics: [], message: null });
 	};
 
 	const useContent = (content: string, phase: HookPhase, name: string) => {
 		editorGeneration.current++;
-		setEditing({ scope: projectId ? "project" : "user", phase, name, content, version: null });
-		setBuffer(content);
-		setCreating(false);
+		setDraft({ editing: { scope: projectId ? "project" : "user", phase, name, content, version: null }, buffer: content, creating: false });
 	};
 
 	const save = async () => {
@@ -178,9 +155,7 @@ function HookStudio({
 		const content = buffer;
 		const generation = editorGeneration.current;
 		const owns = () => generation === editorGeneration.current;
-		setBusy(true);
-		setMessage(null);
-		setDiagnostics([]);
+		setDraft({ busy: true, message: null, diagnostics: [] });
 		const source = moved ? target.saved : undefined;
 		// Moving across scopes is a new file plus a delete of the old one.
 		const crossScope = !!source && source.scope !== target.scope;
@@ -200,11 +175,11 @@ function HookStudio({
 			const at = { scope: saved.scope, phase: saved.phase, name: saved.name };
 			// The new file exists from here on, so a retry saves it in place instead of creating it again.
 			if (owns()) {
-				setEditing({ ...target, content, version: saved.version ?? null, saved: at });
-				setSection(keyOf(at));
+				setDraft({ editing: { ...target, content, version: saved.version ?? null, saved: at } });
+				setSection(hookKey(at));
 			}
 			// A move also takes the hook away from where it was; the restart must cover both.
-			setRestartable(prev => widest([prev, saved.scope, source?.scope ?? null]));
+			setDraft(state => ({ restartable: widest([state.restartable, saved.scope, source?.scope ?? null]) }));
 			let leftOver: string | undefined;
 			if (crossScope && source) {
 				try {
@@ -213,13 +188,13 @@ function HookStudio({
 					leftOver = `Saved, but the old ${source.scope} hook ${source.phase}/${source.name} was not removed (${(e as Error).message}). Delete it from the list.`;
 				}
 			}
-			if (owns()) setMessage(leftOver ? { text: leftOver, tone: "err" } : { text: "Saved. omp loads hooks when a chat starts.", tone: "ok" });
+			if (owns()) setDraft({ message: leftOver ? { text: leftOver, tone: "err" } : { text: "Saved. omp loads hooks when a chat starts.", tone: "ok" } });
 			await load();
 		} catch (e) {
 			if (!owns()) return;
 			const error = e as GatewayError;
-			if (error.status === 422 && Array.isArray(error.body?.diagnostics)) setDiagnostics((error.body.diagnostics as unknown[]).map(String));
-			setMessage({
+			if (error.status === 422 && Array.isArray(error.body?.diagnostics)) setDraft({ diagnostics: error.body.diagnostics.map(String) });
+			setDraft({ message: {
 				text:
 					error.status === 412
 						? error.message.includes("already exists")
@@ -227,9 +202,9 @@ function HookStudio({
 							: "The hook changed on disk since you opened it. Reopen it to see the current file."
 						: error.message,
 				tone: "err",
-			});
+			} });
 		} finally {
-			setBusy(false);
+			setDraft({ busy: false });
 		}
 	};
 
@@ -242,40 +217,38 @@ function HookStudio({
 	};
 
 	const remove = async () => {
-		if (busy || !editing?.saved || !confirm(`Delete hook ${editing.saved.name}?`)) return;
+		if (busy || !editing?.saved || !await confirmWorkspaceAction(`Delete hook ${editing.saved.name}?`, "Delete hook")) return;
 		const target = editing.saved;
 		const generation = editorGeneration.current;
-		setBusy(true);
+		setDraft({ busy: true });
 		try {
 			await deleteFile(target);
-			setRestartable(prev => widest([prev, target.scope]));
+			setDraft(state => ({ restartable: widest([state.restartable, target.scope]) }));
 			if (generation === editorGeneration.current) {
 				editorGeneration.current++;
-				setEditing(null);
+				setDraft({ editing: null, buffer: "", message: { text: "Deleted. Running chats keep the hook until they restart.", tone: "ok" } });
 				setSection(undefined);
-				setMessage({ text: "Deleted. Running chats keep the hook until they restart.", tone: "ok" });
 			}
 			await load();
 		} catch (e) {
-			if (generation === editorGeneration.current) setMessage({ text: (e as Error).message, tone: "err" });
+			if (generation === editorGeneration.current) setDraft({ message: { text: (e as Error).message, tone: "err" } });
 		} finally {
-			setBusy(false);
+			setDraft({ busy: false });
 		}
 	};
 
 	const restart = async () => {
 		const targets = restartable === "project" && projectId ? [projectId] : projects.map(p => p.id);
-		setBusy(true);
+		setDraft({ busy: true });
 		try {
 			const results = await Promise.all(targets.map(id => api<{ restarted: number; failed: string[] }>(`/api/projects/${id}/restart-chats`, { method: "POST" })));
 			const restarted = results.reduce((n, r) => n + r.restarted, 0);
 			const failed = results.reduce((n, r) => n + r.failed.length, 0);
-			setMessage({ text: `Restarted ${restarted} chat${restarted === 1 ? "" : "s"}${failed ? `; ${failed} failed to restart` : ""}.`, tone: failed ? "err" : "ok" });
-			setRestartable(null);
+			setDraft({ message: { text: `Restarted ${restarted} chat${restarted === 1 ? "" : "s"}${failed ? `; ${failed} failed to restart` : ""}.`, tone: failed ? "err" : "ok" }, restartable: null });
 		} catch (e) {
-			setMessage({ text: (e as Error).message, tone: "err" });
+			setDraft({ message: { text: (e as Error).message, tone: "err" } });
 		} finally {
-			setBusy(false);
+			setDraft({ busy: false });
 		}
 	};
 
@@ -290,13 +263,16 @@ function HookStudio({
 	}, [hooks]);
 
 	return (
-		<div className="flex h-full min-h-0" style={{ background: "var(--panel)" }}>
-			<div className="flex w-60 shrink-0 flex-col border-r" style={{ borderColor: "var(--border-strong)" }}>
-				<div className="flex items-center gap-1.5 p-2">
+		<div className="gy-studio-layout flex h-full min-h-0" style={{ background: "var(--panel)" }}>
+			<div className="gy-studio-list flex w-60 shrink-0 flex-col border-r" style={{ borderColor: "var(--border-strong)" }}>
+				<div className="gy-activity-toolbar flex items-center gap-1.5 p-2">
 					<select
 						className="gy-input h-7 min-w-0 flex-1 text-[12px]"
 						value={projectId ?? ""}
-						onChange={e => confirmDiscard() && setProjectId(e.target.value || undefined)}
+						onChange={async e => {
+							const id = e.target.value || undefined;
+							if (await confirmDiscard()) setProjectId(id);
+						}}
 						disabled={busy}
 					>
 						<option value="">No project (user only)</option>
@@ -331,10 +307,10 @@ function HookStudio({
 							{group.items.map(hook => (
 								<button
 									type="button"
-									key={keyOf(hook)}
+									key={hookKey(hook)}
 									className="gy-row w-full text-left"
-									style={editing?.saved && keyOf(editing.saved) === keyOf(hook) ? { background: "var(--tint-tool)" } : undefined}
-									onClick={() => confirmDiscard() && void open(hook)}
+									style={editing?.saved && hookKey(editing.saved) === hookKey(hook) ? { background: "var(--tint-tool)" } : undefined}
+									onClick={async () => { if (await confirmDiscard()) void open(hook); }}
 									title={hook.path}
 								>
 									<Webhook size={13} className="shrink-0" />
@@ -360,7 +336,7 @@ function HookStudio({
 								<RotateCw size={11} /> Restart {restartable === "project" && project ? `chats in ${project.name}` : "all chats"}
 							</button>
 						)}
-						<button type="button" className="gy-btn" aria-label="Dismiss" onClick={() => setMessage(null)}>
+						<button type="button" className="gy-btn" aria-label="Dismiss" onClick={() => setDraft({ message: null })}>
 							<X size={11} />
 						</button>
 					</div>
@@ -373,24 +349,24 @@ function HookStudio({
 					</ul>
 				)}
 				{creating ? (
-					<NewHook form={form} setForm={setForm} projectScoped={!!projectId} onUse={useContent} />
+					<NewHook form={form} setForm={form => setDraft({ form })} projectScoped={!!projectId} onUse={useContent} />
 				) : editing ? (
 					<>
 						<div className="gy-section flex-wrap gap-1.5">
-							<select className="gy-input h-7 text-[12px] normal-case tracking-normal" value={editing.scope} onChange={e => setEditing({ ...editing, scope: e.target.value as Scope })}>
+							<select className="gy-input h-7 text-[12px] normal-case tracking-normal" value={editing.scope} onChange={e => setDraft({ editing: { ...editing, scope: e.target.value as Scope } })}>
 								<option value="user">User (all projects)</option>
 								<option value="project" disabled={!projectId}>
 									Project{project ? ` (${project.name})` : ""}
 								</option>
 							</select>
-							<select className="gy-input h-7 text-[12px] normal-case tracking-normal" value={editing.phase} onChange={e => setEditing({ ...editing, phase: e.target.value as HookPhase })}>
+							<select className="gy-input h-7 text-[12px] normal-case tracking-normal" value={editing.phase} onChange={e => setDraft({ editing: { ...editing, phase: e.target.value as HookPhase } })}>
 								<option value="pre">pre</option>
 								<option value="post">post</option>
 							</select>
 							<input
 								className="gy-input h-7 min-w-24 flex-1 font-mono text-[12px] normal-case tracking-normal"
 								value={editing.name}
-								onChange={e => setEditing({ ...editing, name: e.target.value })}
+								onChange={e => setDraft({ editing: { ...editing, name: e.target.value } })}
 								aria-label="Hook file name"
 								data-testid="hook-name"
 							/>
@@ -407,7 +383,7 @@ function HookStudio({
 						</div>
 						<div className="min-h-0 flex-1">
 							<Suspense fallback={<Loader2 size={14} className="m-3 animate-spin" />}>
-								<MonacoViewer modelKey={`hook-${paneId}`} path={editing.name.endsWith(".js") ? "hook.js" : "hook.ts"} content={buffer} readOnly={false} onChange={setBuffer} onSave={() => void save()} />
+								<MonacoViewer modelKey={`hook-${paneId}`} path={editing.name.endsWith(".js") ? "hook.js" : "hook.ts"} content={buffer} readOnly={false} onChange={buffer => setDraft({ buffer })} onSave={() => void save()} />
 							</Suspense>
 						</div>
 					</>

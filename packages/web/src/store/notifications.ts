@@ -6,7 +6,7 @@
  */
 import { create } from "zustand";
 import { readBrowserStorage, writeBrowserStorage } from "../lib/browser-storage";
-import { detectNotifications, hookTarget, type NotificationDraft } from "../lib/notifications";
+import { detectNotifications, hookTarget, type NotificationDraft, type PendingAttention } from "../lib/notifications";
 import { paneTitle } from "../shell/panes";
 import { openChatPane, openJobsPane, openOrRevealPane, useApp } from "./app";
 import { useChats } from "./chats";
@@ -98,8 +98,7 @@ function showDesktop(n: Notification): void {
 /** The pane the user is looking at: focused in the active workspace while the page is visible. */
 function watching(chatId: string): boolean {
 	if (typeof document !== "undefined" && document.hidden) return false;
-	const ws = useApp.getState().activeWorkspace();
-	const focused = ws?.focusedPaneId ? ws.panes[ws.focusedPaneId] : undefined;
+	const focused = useApp.getState().focusedPane();
 	return !!focused && (focused.id === chatId || focused.chatId === chatId);
 }
 
@@ -124,6 +123,28 @@ export function openNotification(n: Notification): void {
 		return;
 	}
 	useApp.getState().revealPane(n.chatId);
+}
+
+/** Open a live request where it belongs, even if another pane fills the grid. */
+export function openPendingAttention({ chatId, kind }: PendingAttention): string | null {
+	const chat = useChats.getState().chats[chatId];
+	const live = kind === "plan" ? chat?.plan?.phase === "reviewing" : chat?.pendingUi.length;
+	if (!live) return null;
+	const app = useApp.getState();
+	const owner = app.workspaces.find(ws => ws.panes[chatId]?.kind === "chat");
+	if (!owner) return null;
+	const plan = kind === "plan"
+		? app.workspaces.flatMap(ws => Object.values(ws.panes)).find(p => p.kind === "plan" && p.chatId === chatId)
+		: undefined;
+	const existing = kind === "question" ? chatId : plan?.id;
+	const maximized = useApp.getState().maximizedPaneId;
+	if (maximized && maximized !== existing) app.toggleMaximize(maximized);
+	if (existing) {
+		app.revealPane(existing);
+		return existing;
+	}
+	if (app.activeWorkspaceId !== owner.id) app.switchWorkspace(owner.id);
+	return app.addPane({ kind: "plan", chatId, projectId: owner.panes[chatId]?.projectId }, { nextTo: chatId, direction: "row" });
 }
 
 /** Raise notifications from chat-store changes. Call once at startup. */

@@ -198,6 +198,12 @@ export const THEME_FAMILIES: readonly ThemeFamily[] = [
 
 export const THEME_ORDER: ThemeId[] = THEME_FAMILIES.flatMap(family => family.rows.flat());
 export const DEFAULT_THEME: ThemeId = "graphite";
+export const OPENBRIDGE_PALETTES = ["openbridge-bright", "openbridge-day", "openbridge-dusk", "openbridge-night"] as const;
+export type OpenBridgePalette = (typeof OPENBRIDGE_PALETTES)[number];
+
+export function isOpenBridgePalette(value: unknown): value is OpenBridgePalette {
+	return OPENBRIDGE_PALETTES.some(id => id === value);
+}
 
 export function isThemeId(value: unknown): value is ThemeId {
 	return typeof value === "string" && Object.hasOwn(THEMES, value);

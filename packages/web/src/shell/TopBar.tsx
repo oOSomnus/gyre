@@ -71,7 +71,7 @@ export function NewPaneMenu({ children, onAction }: { children: React.ReactNode;
 }
 
 /** Shown while omp cannot start chats; opens the setup guidance. */
-export function OmpSetupChip() {
+export function OmpSetupChip({ onOpenSettings }: { onOpenSettings?: () => void }) {
 	const status = useOmpStatus(s => s.status);
 	const addPane = useApp(s => s.addPane);
 	if (!needsSetup(status)) return null;
@@ -80,7 +80,10 @@ export function OmpSetupChip() {
 			type="button"
 			className="gy-chip warn shrink-0"
 			title="omp cannot start chats yet"
-			onClick={() => addPane({ kind: "settings", section: "providers" })}
+			onClick={() => {
+				addPane({ kind: "settings", section: "providers" });
+				onOpenSettings?.();
+			}}
 			data-testid="omp-setup-chip"
 		>
 			<AlertTriangle size={11} /> {status === "missing" ? "Install omp" : "Add a provider"}

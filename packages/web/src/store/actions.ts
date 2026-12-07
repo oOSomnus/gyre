@@ -13,6 +13,8 @@ import { openBrowserPane, openChatPane, paneIdsInOrder, useApp } from "./app";
 import { attachChat, closeChat } from "./chat-lifecycle";
 import { loadHistory, resetTranscript, useChats } from "./chats";
 import { discardComposerDraft } from "./composer-drafts";
+import { discardFeedback } from "./feedback-drafts";
+import { discardHookDraft, unsavedHookLabel } from "./hook-drafts";
 import { confirmWorkspaceAction } from "./workspace-dialogs";
 
 // ---------------------------------------------------------------- registries
@@ -42,6 +44,8 @@ export const snapshots = new Map<string, { text: string; role: string; model?: s
 
 export function closePaneResources(pane: PaneSpec): void {
 	keptFileDrafts.delete(pane.id);
+	if (pane.kind === "hooks") discardHookDraft(pane.id);
+	if (pane.kind === "plan" || pane.kind === "review") discardFeedback(pane.id);
 	if (pane.kind === "chat") {
 		discardComposerDraft(pane.id);
 		closeChat(pane.id);
@@ -56,7 +60,7 @@ export function closePaneResources(pane: PaneSpec): void {
 }
 
 export async function closePaneAndResources(pane: PaneSpec): Promise<void> {
-	const unsaved = unsavedPanes.get(pane.id);
+	const unsaved = unsavedPanes.get(pane.id) ?? unsavedHookLabel(pane.id);
 	if (unsaved && !await confirmWorkspaceAction(`${unsaved} has unsaved changes. Close it and discard them?`, "Discard and close")) return;
 	unsavedPanes.delete(pane.id);
 	closePaneResources(pane);

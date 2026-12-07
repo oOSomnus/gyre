@@ -5,6 +5,7 @@
 import { type Direction, focusedChatId, openChatPane, paneIdsInOrder, useApp } from "../store/app";
 import { closePaneAndResources, numberedPanes } from "../store/actions";
 import { useNotifications } from "../store/notifications";
+import { useWorkspaceDialog } from "../store/workspace-dialogs";
 
 export const SHORTCUT_HELP: Array<{ title: string; keys: Array<[string, string]> }> = [
 	{
@@ -182,6 +183,7 @@ function handleKbdMode(event: KeyboardEvent): boolean {
 
 export function installShortcuts(): () => void {
 	const onKey = (event: KeyboardEvent) => {
+		if (useWorkspaceDialog.getState().request) return;
 		const app = useApp.getState();
 		if (app.jumpMode) return;
 		const stop = () => {

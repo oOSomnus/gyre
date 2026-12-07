@@ -30,7 +30,7 @@ const openBridgeTheme = {
 	fontHeading: "var(--ob-ui-font)",
 	fontLabel: "var(--ob-ui-font)",
 	background: "var(--ob-background)",
-	foreground: "var(--text)",
+	foreground: "var(--ob-background)",
 	popoverBackground: "var(--ob-background)",
 	elevated: "var(--ob-section)",
 	sunk: "var(--ob-section)",

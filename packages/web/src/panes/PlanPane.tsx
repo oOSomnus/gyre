@@ -12,6 +12,7 @@ import { api, gateway } from "../lib/gateway";
 import { sameSiteReviewUrl } from "../lib/plannotatorUrl";
 import { useRoles } from "../lib/roles";
 import { useChats } from "../store/chats";
+import { discardFeedback, emptyFeedback, feedbackFor, updateFeedback, useFeedbackDrafts } from "../store/feedback-drafts";
 
 interface Revision {
 	revision: number;
@@ -48,8 +49,8 @@ export function PlanPane({ pane }: { pane: PaneSpec }) {
 	const hasExtension = useChats(s => s.chats[chatId]?.commands.some(c => c.name === "gyre-plan") ?? false);
 	const { roles } = useRoles();
 	const [prefs, setPrefs] = useState<PlanPrefs>({ role: "default", context: "compact" });
-	const [comments, setComments] = useState<Record<number, string>>({});
-	const [overall, setOverall] = useState("");
+	const draft = useFeedbackDrafts(s => feedbackFor(s[pane.id], chatId, plan?.revision));
+	const { sectionComments: comments, overall } = draft ?? emptyFeedback;
 	const [prefRetry, setPrefRetry] = useState(0);
 	const [prefsLoaded, setPrefsLoaded] = useState(false);
 	const [savingPrefs, setSavingPrefs] = useState(false);
@@ -91,8 +92,6 @@ export function PlanPane({ pane }: { pane: PaneSpec }) {
 		const prev = lastRevision.current;
 		if (prev && prev.revision !== plan.revision) history.set(chatId, [prev, ...(history.get(chatId) ?? [])].slice(0, 20));
 		lastRevision.current = { revision: plan.revision, title: plan.title, content: plan.planContent };
-		setComments({});
-		setOverall("");
 	}, [chatId, plan?.revision, plan?.planContent, plan?.title]);
 
 	const sections = useMemo(() => splitSections(plan?.planContent ?? ""), [plan?.planContent]);
@@ -125,6 +124,9 @@ export function PlanPane({ pane }: { pane: PaneSpec }) {
 			await prefWrites.current;
 			await api(`/api/chats/${encodeURIComponent(chatId)}/plan-prefs`, { method: "PUT", body: JSON.stringify(prefs) });
 			await sendControl(chatId, { ...body, revision: plan?.revision });
+			// An acknowledged command can leave the plan in review if the decision failed.
+			const current = useChats.getState().chats[chatId]?.plan;
+			if (draft && (label === "refine" || label === "approve") && current?.phase !== "reviewing") discardFeedback(pane.id, draft);
 		} catch (e) {
 			setError(String((e as Error).message));
 		} finally {
@@ -295,7 +297,7 @@ export function PlanPane({ pane }: { pane: PaneSpec }) {
 										className="gy-input min-h-8 w-full py-1.5 text-[12.5px]"
 										placeholder={`Comment on ${section.heading ? `“${section.heading}”` : "this part"}…`}
 										value={comments[i] ?? ""}
-										onChange={e => setComments(c => ({ ...c, [i]: e.target.value }))}
+										onChange={e => updateFeedback(pane.id, chatId, plan?.revision, d => ({ sectionComments: { ...d.sectionComments, [i]: e.target.value } }))}
 									/>
 								</div>
 							</div>
@@ -304,7 +306,7 @@ export function PlanPane({ pane }: { pane: PaneSpec }) {
 							className="gy-input min-h-16 w-full py-2"
 							placeholder="Overall feedback, or notes for the implementer when approving…"
 							value={overall}
-							onChange={e => setOverall(e.target.value)}
+							onChange={e => updateFeedback(pane.id, chatId, plan?.revision, () => ({ overall: e.target.value }))}
 							data-testid="plan-feedback"
 						/>
 					</div>

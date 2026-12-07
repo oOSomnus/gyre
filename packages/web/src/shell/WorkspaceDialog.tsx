@@ -1,9 +1,14 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { AlertTriangle } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { finishWorkspaceDialog, useWorkspaceDialog } from "../store/workspace-dialogs";
 
 export function WorkspaceDialog() {
 	const request = useWorkspaceDialog(s => s.request);
+	const accept = useRef<HTMLButtonElement>(null);
+	useLayoutEffect(() => {
+		if (request?.kind === "notice") accept.current?.focus();
+	}, [request]);
 	if (!request) return null;
 	return (
 		<Dialog.Root open onOpenChange={open => { if (!open) finishWorkspaceDialog(null); }}>
@@ -28,7 +33,7 @@ export function WorkspaceDialog() {
 						</div>
 						<div className="gy-ob-dialog-actions">
 							{request.kind !== "notice" && <Dialog.Close className="gy-btn">Cancel</Dialog.Close>}
-							<button type="submit" className={`gy-btn ${request.danger ? "danger" : "primary"}`}>{request.accept}</button>
+						<button ref={accept} type="submit" className={`gy-btn ${request.danger ? "danger" : "primary"}`}>{request.accept}</button>
 						</div>
 					</form>
 				</Dialog.Content>

@@ -396,9 +396,10 @@ await step("file pane edits and saves a file (Ctrl+S)", async () => {
 	}
 });
 
-await step("Hook Studio generates a hook from the guided form", async () => {
-	await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().addPane({ kind: "hooks" }));
-	const pane = page.locator('[data-pane][data-kind="hooks"]').last();
+await step("Hook Studio keeps its generated hook and unsaved edits across layouts and tabs", async () => {
+	const chatId = await chatIdOf();
+	const hookId = await page.evaluate(() => (window as unknown as { __gyre: Mc }).__gyre.useApp.getState().addPane({ kind: "hooks" }));
+	const pane = page.locator(`[data-pane="${hookId}"]`);
 	await pane.getByTestId("new-hook").click();
 	await pane.getByTestId("new-hook-form").waitFor();
 	await pane.getByTestId("hook-action").selectOption("block");
@@ -407,9 +408,37 @@ await step("Hook Studio generates a hook from the guided form", async () => {
 	await pane.getByText("block: true").first().waitFor({ timeout: 5000 });
 	if ((await pane.getByTestId("hook-name").inputValue()) !== "bash.ts") throw new Error("unexpected suggested hook name");
 	await shot(page, "23-hook-studio");
-	// Not saved: the fixture project gets no hook. Closing asks about the unsaved hook.
-	page.once("dialog", dialog => void dialog.accept());
-	await pane.locator('[data-jump="close"]').click();
+	await pane.getByTestId("hook-name").fill("unsaved-draft.ts");
+	await pane.locator(".monaco-editor").click();
+	await page.keyboard.press("Control+End");
+	await page.keyboard.insertText("// unsaved buffer");
+	try {
+		await chooseLayout("OpenBridge");
+		await page.setViewportSize({ width: 750, height: 900 });
+		await page.locator(`#ob-tab-${chatId}`).click();
+		await pane.waitFor({ state: "detached" });
+		await page.locator(`#ob-tab-${hookId}`).click();
+		await pane.getByText("// unsaved buffer", { exact: true }).first().waitFor();
+		if (await pane.getByTestId("hook-name").inputValue() !== "unsaved-draft.ts") throw new Error("switching away from Hook Studio lost the editor state");
+		await page.keyboard.press("Alt+m");
+		await page.keyboard.press("x");
+		const discard = page.getByRole("dialog", { name: "Discard and close" });
+		await discard.waitFor();
+		const tabs = page.getByRole("tab");
+		const count = await tabs.count();
+		await page.keyboard.press("n");
+		await page.keyboard.press("t");
+		if (await tabs.count() !== count) throw new Error("modal keystrokes created background panes");
+		await page.keyboard.press("Escape");
+		await discard.waitFor({ state: "hidden" });
+		await page.keyboard.press("x");
+		await discard.getByRole("button", { name: "Discard and close" }).press("Enter");
+		await pane.waitFor({ state: "detached" });
+	} finally {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.keyboard.press("Escape");
+		await chooseLayout("Classic");
+	}
 });
 
 await step("background jobs pane lists the agent's jobs", async () => {
@@ -629,6 +658,18 @@ await step("OpenBridge workspace drawer and live plan routing", async () => {
 		const planPane = page.locator('[data-pane][data-kind="plan"]');
 		await planPane.getByText("Keep the current workspace in view.").waitFor();
 		await planPane.and(page.locator(":focus")).waitFor();
+		await page.setViewportSize({ width: 750, height: 900 });
+		const sectionFeedback = planPane.getByPlaceholder(/Comment on/);
+		const overallFeedback = planPane.getByTestId("plan-feedback");
+		await sectionFeedback.fill("Check the fallback.");
+		await overallFeedback.fill("Keep the current plan draft.");
+		const planId = await planPane.getAttribute("data-pane");
+		await page.locator(`#ob-tab-${chatId}`).click();
+		await planPane.waitFor({ state: "detached" });
+		await page.locator(`#ob-tab-${planId}`).click();
+		if (await sectionFeedback.inputValue() !== "Check the fallback." || await overallFeedback.inputValue() !== "Keep the current plan draft.") {
+			throw new Error("switching away from Plan lost feedback");
+		}
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await shot(page, "openbridge-plan");
 		await planPane.getByRole("button", { name: "Close view", exact: true }).click();
@@ -687,8 +728,12 @@ await step("OpenBridge palettes persist separately and Settings uses mobile mast
 		});
 		await shot(page, "openbridge-night-mobile");
 		if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error("mobile layout overflows the viewport");
-		await page.getByRole("button", { name: "All settings sections" }).click();
-		await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "General", exact: true }).click();
+		const back = page.getByRole("button", { name: "All settings sections" });
+		const general = page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "General", exact: true });
+		await back.press("Enter");
+		await general.and(page.locator(":focus")).waitFor();
+		await page.keyboard.press("Enter");
+		await back.and(page.locator(":focus")).waitFor();
 		await setting.selectOption("classic");
 		if (await page.locator("html").getAttribute("data-theme") !== "graphite") throw new Error("switching back did not restore the Classic theme");
 		await page.evaluate(() => localStorage.setItem("gyre.layout", "invalid"));

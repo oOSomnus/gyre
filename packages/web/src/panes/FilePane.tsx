@@ -280,6 +280,7 @@ export function FilePane({ pane }: { pane: PaneSpec }) {
 					</button>
 				</div>
 				<div className="min-h-0 flex-1 overflow-auto p-1" key={treeKey}>
+					{error && <div className="p-2 text-[12px]" role="alert" style={{ color: "var(--err)" }}>{error}</div>}
 					{root === null && !error && <Loader2 size={14} className="m-2 animate-spin" />}
 					{root?.map(entry => (
 						<TreeNode key={entry.path} projectId={projectId} entry={entry} depth={0} selected={pane.filePath} onOpen={openPath} />
@@ -288,9 +289,9 @@ export function FilePane({ pane }: { pane: PaneSpec }) {
 			</div>
 			<div className="gy-file-document flex min-w-0 flex-1 flex-col">
 				{openBridge && <button type="button" className="gy-ob-control gy-file-back" onClick={() => setShowTree(true)}><ArrowLeft size={18} /> Project files</button>}
-				{(error || readError) && (
+				{readError && (
 					<div className="p-3 text-[12px]" style={{ color: "var(--err)" }}>
-						{error || readError}
+						{readError}
 					</div>
 				)}
 				{!pane.filePath && !error && (

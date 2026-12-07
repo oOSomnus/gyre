@@ -13,18 +13,28 @@ interface Request {
 }
 
 export const useWorkspaceDialog = create<{ request: Request | null }>(() => ({ request: null }));
+const notices: string[] = [];
+
+function notice(message: string, returnFocus?: HTMLElement): Request {
+	return { kind: "notice", title: "Action failed", message, accept: "Close", returnFocus, resolve: () => {} };
+}
+
+function focusToRestore(): HTMLElement | undefined {
+	const active = document.activeElement;
+	return active instanceof HTMLElement && active !== document.body ? active : undefined;
+}
 
 function ask(request: Omit<Request, "returnFocus" | "resolve">): Promise<string | null> {
 	if (useWorkspaceDialog.getState().request) return Promise.resolve(null);
-	const active = document.activeElement;
-	const returnFocus = active instanceof HTMLElement && active !== document.body ? active : undefined;
+	const returnFocus = focusToRestore();
 	return new Promise(resolve => useWorkspaceDialog.setState({ request: { ...request, returnFocus, resolve } }));
 }
 
 export function finishWorkspaceDialog(value: string | null): void {
 	const { request } = useWorkspaceDialog.getState();
 	if (!request) return;
-	useWorkspaceDialog.setState({ request: null });
+	const next = notices.shift();
+	useWorkspaceDialog.setState({ request: next === undefined ? null : notice(next, request.returnFocus) });
 	request.resolve(value);
 }
 
@@ -39,6 +49,7 @@ export async function promptWorkspace(title: string, accept: string, initial = "
 }
 
 export function showWorkspaceError(message: string): void {
-	if (useApp.getState().layoutMode === "classic") window.alert(message);
-	else void ask({ kind: "notice", title: "Action failed", message, accept: "Close" });
+	if (useWorkspaceDialog.getState().request) notices.push(message);
+	else if (useApp.getState().layoutMode === "classic") window.alert(message);
+	else useWorkspaceDialog.setState({ request: notice(message, focusToRestore()) });
 }

@@ -5,7 +5,7 @@
  */
 import type { PaneSpec, ProjectUsage } from "@gyre/protocol";
 import { ArrowLeft, CheckCircle2, ChevronRight, Copy, FolderGit2, KeyRound, Loader2, LogOut, MessagesSquare, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { DEFAULT_FONT_SIZE, FONT_SIZE_STEP, isFontSize, MAX_FONT_SIZE, MIN_FONT_SIZE } from "../lib/font-size";
 import { api, gateway, token } from "../lib/gateway";
 import { isLayoutMode, LAYOUT_MODES } from "../lib/layout-mode";
@@ -67,6 +67,18 @@ export function SettingsPane({ pane }: { pane?: PaneSpec }) {
 	const [section, setSection] = useState<Section>((pane?.section as Section) ?? "general");
 	const [showSection, setShowSection] = useState(Boolean(pane?.section));
 	const openBridge = useApp(s => s.layoutMode === "openbridge");
+	const navigation = useRef<HTMLElement>(null);
+	const back = useRef<HTMLButtonElement>(null);
+	const focusAfterChange = useRef(false);
+	useLayoutEffect(() => {
+		if (!focusAfterChange.current) return;
+		focusAfterChange.current = false;
+		if (showSection) {
+			if (back.current?.getClientRects().length) back.current.focus();
+		} else {
+			navigation.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus();
+		}
+	}, [section, showSection]);
 	// Opening settings at a section (e.g. "Manage projects…") retargets an existing pane too.
 	useEffect(() => {
 		if (pane?.section) {
@@ -78,6 +90,7 @@ export function SettingsPane({ pane }: { pane?: PaneSpec }) {
 		<div className="@container/settings h-full" style={{ background: "var(--panel)" }}>
 			<div className="gy-settings-layout flex h-full min-h-0 @max-[23em]/settings:flex-col" data-view={showSection ? "detail" : "sections"}>
 				<nav
+					ref={navigation}
 					aria-label="Settings sections"
 					className="gy-settings-nav w-28 shrink-0 overflow-auto border-r py-1 sm:w-44 @max-[23em]/settings:flex @max-[23em]/settings:w-full @max-[23em]/settings:border-r-0 @max-[23em]/settings:border-b"
 					style={{ borderColor: "var(--border-strong)", background: "var(--panel-2)" }}
@@ -87,6 +100,7 @@ export function SettingsPane({ pane }: { pane?: PaneSpec }) {
 							type="button"
 							key={id}
 							onClick={() => {
+								focusAfterChange.current = openBridge && !showSection;
 								setSection(id);
 								setShowSection(true);
 							}}
@@ -101,7 +115,10 @@ export function SettingsPane({ pane }: { pane?: PaneSpec }) {
 				</nav>
 				<div className="gy-settings-detail min-h-0 min-w-0 flex-1 overflow-auto">
 					{openBridge && <div className="gy-ob-toolbar gy-settings-heading">
-						<button type="button" className="gy-ob-control gy-settings-back" aria-label="All settings sections" onClick={() => setShowSection(false)}><ArrowLeft size={20} /></button>
+						<button ref={back} type="button" className="gy-ob-control gy-settings-back" aria-label="All settings sections" onClick={event => {
+							focusAfterChange.current = event.currentTarget.getClientRects().length > 0;
+							setShowSection(false);
+						}}><ArrowLeft size={20} /></button>
 						<h2>{SECTIONS.find(([id]) => id === section)?.[1]}</h2>
 					</div>}
 					{section === "general" && <General />}

@@ -10,9 +10,10 @@ import type { GitDiff, PaneSpec, ReviewChanges, ReviewFile } from "@gyre/protoco
 import { FileDiff, Loader2, MessageSquarePlus, RefreshCw, Send, Undo2, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/gateway";
-import { commentsMessage, rangeFor, type ReviewComment, type ReviewMode, reviewableTurns, timeLabel, turnChanged } from "../lib/review";
+import { commentsMessage, rangeFor, type ReviewMode, reviewableTurns, timeLabel, turnChanged } from "../lib/review";
 import { sendToChat } from "../store/actions";
 import { useChats } from "../store/chats";
+import { discardFeedback, emptyFeedback, feedbackFor, updateFeedback, useFeedbackDrafts } from "../store/feedback-drafts";
 import { useNarrow } from "./GitPane";
 
 const MonacoDiffViewer = lazy(() => import("./MonacoDiffViewer"));
@@ -44,7 +45,9 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 	const [error, setError] = useState<string | null>(null);
 	const [loading, setLoading] = useState(false);
 	const [busy, setBusy] = useState(false);
-	const [comments, setComments] = useState<ReviewComment[]>([]);
+	const revision = chat?.plan?.revision;
+	const draft = useFeedbackDrafts(s => feedbackFor(s[pane.id], chatId, revision));
+	const comments = draft?.lineComments ?? emptyFeedback.lineComments;
 	const [refreshKey, setRefreshKey] = useState(0);
 	const generation = useRef(0);
 	const base = projectId ? `/api/projects/${projectId}/review` : null;
@@ -117,12 +120,12 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 		if (!turn || !selectedPath || diff?.path !== selectedPath) return;
 		const text = await promptWorkspace(`Comment on ${selectedPath}:${line}`, "Add comment");
 		if (!text?.trim()) return;
-		setComments(list => [...list, { id: crypto.randomUUID(), turn: turn.n, path: selectedPath, line, text }]);
+		updateFeedback(pane.id, chatId, revision, d => ({ lineComments: [...d.lineComments, { id: crypto.randomUUID(), turn: turn.n, path: selectedPath, line, text }] }));
 	};
 
 	const sendComments = () => {
-		if (!comments.length) return;
-		if (sendToChat(commentsMessage(comments), projectId)) setComments([]);
+		if (!draft || !comments.length) return;
+		if (sendToChat(commentsMessage(comments), projectId)) discardFeedback(pane.id, draft);
 		else setError("Open the chat to send the comments.");
 	};
 
@@ -262,7 +265,7 @@ export function ReviewPane({ pane }: { pane: PaneSpec }) {
 											{c.path}:{c.line}
 										</span>
 										<span className="min-w-0 flex-1 truncate">{c.text}</span>
-										<button type="button" className="gy-btn" aria-label="Remove comment" onClick={() => setComments(list => list.filter(x => x.id !== c.id))}>
+										<button type="button" className="gy-btn" aria-label="Remove comment" onClick={() => updateFeedback(pane.id, chatId, revision, d => ({ lineComments: d.lineComments.filter(x => x.id !== c.id) }))}>
 											<X size={10} />
 										</button>
 									</div>

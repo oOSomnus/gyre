@@ -352,10 +352,18 @@ export const useApp = create<AppStore>((set, get) => {
 		persist(next.find(ws => ws.id === workspaceId));
 	};
 	const mutateActive = (fn: (ws: Workspace) => Workspace, fit = true) => mutate(get().activeWorkspaceId, fn, fit);
+	const recordOpenBridgeFocus = (ws: Workspace, paneId: string | undefined) => {
+		if (!paneId) return;
+		const latestOther = Math.max(0, ...Object.entries(ws.lastFocus ?? {}).filter(([id]) => id !== paneId).map(([, at]) => at));
+		if ((ws.lastFocus?.[paneId] ?? 0) > latestOther) return;
+		mutate(ws.id, current => ({ ...current, lastFocus: { ...current.lastFocus, [paneId]: Math.max(Date.now(), latestOther + 1) } }), false);
+	};
 	const setViews = (workspaceId: string, next: OpenBridgeViews) => {
 		const stored = { ...get().openBridgeViews, [workspaceId]: next };
 		set({ openBridgeViews: stored });
 		saveOpenBridgeViews(stored);
+		const ws = get().workspaces.find(workspace => workspace.id === workspaceId);
+		if (ws) recordOpenBridgeFocus(ws, next.focused);
 	};
 
 	const detach = (ws: Workspace, paneId: string): Workspace => {
@@ -561,7 +569,10 @@ export const useApp = create<AppStore>((set, get) => {
 			if (!ws?.panes[paneId]) return;
 			if (get().layoutMode === "openbridge") {
 				const view = resolveOpenBridgeViews(ws, get().openBridgeViews[ws.id]);
-				if (view.focused === paneId) return;
+				if (view.focused === paneId) {
+					recordOpenBridgeFocus(ws, paneId);
+					return;
+				}
 				const primary = paneId === view.secondary ? view.primary : paneId;
 				setViews(ws.id, { primary, secondary: view.secondary, focused: paneId });
 				return;
@@ -765,13 +776,19 @@ export const useApp = create<AppStore>((set, get) => {
 			set({ theme });
 		},
 		setLayoutMode(layoutMode) {
-			if (!isLayoutMode(layoutMode) || get().layoutMode === layoutMode) return;
+			const state = get();
+			if (!isLayoutMode(layoutMode) || state.layoutMode === layoutMode) return;
+			const ws = state.activeWorkspace();
+			const view = ws && resolveOpenBridgeViews(ws, state.openBridgeViews[ws.id]);
+			const openBridgeViews = ws && view ? { ...state.openBridgeViews, [ws.id]: view } : state.openBridgeViews;
+			saveOpenBridgeViews(openBridgeViews);
 			const theme = readTheme(layoutMode);
 			if (layoutMode === "openbridge") writeBrowserStorage(OPENBRIDGE_PALETTE_KEY, theme);
 			writeBrowserStorage(LAYOUT_MODE_KEY, layoutMode);
 			document.documentElement.dataset.layout = layoutMode;
 			document.documentElement.dataset.theme = theme;
-			set({ layoutMode, theme, gridSize: null, maximizedPaneId: null });
+			set({ layoutMode, theme, openBridgeViews, gridSize: null, maximizedPaneId: null });
+			if (layoutMode === "openbridge" && ws && view) recordOpenBridgeFocus(ws, view.focused);
 		},
 		setFontSize(size) {
 			if (!isFontSize(size)) return;

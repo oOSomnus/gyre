@@ -20,7 +20,7 @@
     "externalBin": ["binaries/gyre-gateway"],
     "resources": {
       "../../../packages/web/dist/": "web/",
-      "../../../packages/omp-extension/src/": "omp-extension/src/"
+      "../../../packages/omp-extension/dist/": "omp-extension/"
     }
   }
 }

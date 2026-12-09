@@ -38,12 +38,12 @@ const defaultWebDist = [join(dirname(process.execPath), "web"), join(import.meta
 	dir => Bun.file(join(dir, "index.html")).size > 0,
 );
 
-/** Gyre's omp extension: the desktop bundle ships it next to the binary; dev uses the repo copy. */
+/** Gyre's omp extension: releases ship one bundled file next to the binary; dev uses the repo source. */
 function resolveExtension(): string | undefined {
 	const env = process.env.GYRE_OMP_EXTENSION;
 	if (env === "0") return undefined;
 	if (env) return env;
-	return [join(dirname(process.execPath), "omp-extension", "src", "index.ts"), join(import.meta.dir, "../../omp-extension/src/index.ts")].find(p =>
+	return [join(dirname(process.execPath), "omp-extension", "index.js"), join(import.meta.dir, "../../omp-extension/src/index.ts")].find(p =>
 		existsSync(p),
 	);
 }

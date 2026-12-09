@@ -144,10 +144,10 @@ pub fn run() {
                 .as_ref()
                 .map(|dir| dir.join("web"))
                 .filter(|dir| dir.join("index.html").exists());
-            // Gyre's omp extension (plan mode), shipped as TypeScript that omp loads directly.
+            // Gyre's omp extension (plan mode), bundled to one self-contained file omp loads directly.
             let extension = resources
                 .as_ref()
-                .map(|dir| dir.join("omp-extension").join("src").join("index.ts"))
+                .map(|dir| dir.join("omp-extension").join("index.js"))
                 .filter(|path| path.exists());
             let (child, url) = start_gateway(web_dist, extension)?;
             app.manage(Gateway(Mutex::new(Some(child))));

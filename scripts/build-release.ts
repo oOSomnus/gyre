@@ -2,7 +2,7 @@
 /**
  * Build the browser ("web") release artifacts that install.sh downloads:
  *
- *   dist/release/gyre-web-<os>-<arch>.tar.gz   gyre/{gyre-gateway, web/, omp-extension/src/}
+ *   dist/release/gyre-web-<os>-<arch>.tar.gz   gyre/{gyre-gateway, web/, omp-extension/index.js}
  *   dist/release/gyre-manifest.json            {version, ompVersion}
  *   dist/release/gyre-icon.png                 app icon (desktop entry for the AppImage)
  *   dist/release/SHA256SUMS
@@ -43,6 +43,11 @@ if (!args.includes("--skip-web")) {
 const webDist = join(root, "packages/web/dist");
 if (!existsSync(join(webDist, "index.html"))) throw new Error("packages/web/dist is missing; build the web UI first");
 
+// One self-contained file: users' machines have no workspace packages to resolve.
+// omp resolves its own @oh-my-pi/* package; everything else is inlined.
+console.log("› bundling omp extension");
+await $`bun run build:extension`.cwd(root);
+
 for (const target of selected) {
 	console.log(`› gateway for ${target}`);
 	const stage = join(out, `stage-${target}`, "gyre");
@@ -51,7 +56,7 @@ for (const target of selected) {
 		join(root, "packages/gateway"),
 	);
 	cpSync(webDist, join(stage, "web"), { recursive: true });
-	cpSync(join(root, "packages/omp-extension/src"), join(stage, "omp-extension/src"), { recursive: true });
+	cpSync(join(root, "packages/omp-extension/dist"), join(stage, "omp-extension"), { recursive: true });
 	writeFileSync(join(stage, "VERSION"), `${version}\n`);
 	const archive = `gyre-web-${target}.tar.gz`;
 	await $`tar -czf ${join(out, archive)} -C ${join(out, `stage-${target}`)} gyre`;

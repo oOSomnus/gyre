@@ -2,8 +2,9 @@
 /**
  * Build the desktop app:
  *   1. build the web UI (packages/web/dist, bundled as a Tauri resource)
- *   2. compile the gateway into a single binary and place it as the Tauri sidecar
- *   3. run `tauri build` (skipped with --sidecar-only, e.g. before `tauri dev`)
+ *   2. bundle the omp extension (one file, bundled as a Tauri resource)
+ *   3. compile the gateway into a single binary and place it as the Tauri sidecar
+ *   4. run `tauri build` (skipped with --sidecar-only, e.g. before `tauri dev`)
  */
 import { $ } from "bun";
 import { copyFileSync, mkdirSync } from "node:fs";
@@ -17,6 +18,9 @@ if (!triple) throw new Error("could not determine the Rust host target triple (i
 
 console.log("› building web UI");
 await $`bun run build`.cwd(join(root, "packages/web"));
+
+console.log("› bundling omp extension");
+await $`bun run build:extension`.cwd(root);
 
 console.log("› compiling gateway");
 await $`bun run build`.cwd(join(root, "packages/gateway"));
